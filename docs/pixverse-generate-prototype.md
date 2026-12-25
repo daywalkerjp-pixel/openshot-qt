@@ -134,3 +134,14 @@ clip appeared in Project Files with thumbnail, balance moved
 44,325 -> 44,190 (135 credits), file verified 1280x720 H.264
 yuv420p 5.04s. The full path menu -> dialog -> CLI generation ->
 asset import is verified.
+
+Polish (2026-12-25): (1) Settings persist via QSettings
+(backend/model/duration/aspect/quality/audio/CLI path; never the
+API key or prompt). (2) CLI backend checks the program exists
+(shutil.which / executable file) and, when missing, shows install
++ login guidance and disables Generate instead of failing in a
+subprocess. (3) Image files already in Project Files are offered
+in a "Project image" picker that fills the reference path; the
+main window collects them via File.filter() media_type=image.
+Verified standalone: picker fills path, missing-CLI guidance +
+disabled Generate, found-CLI re-enables, settings round-trip.

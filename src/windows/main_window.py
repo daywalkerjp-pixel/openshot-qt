@@ -2806,7 +2806,21 @@ class MainWindow(AssetKeyboardMixin, updates.UpdateWatcher, QMainWindow):
 
         assets_dir = os.path.join(info.USER_PATH, "pixverse-output")
         os.makedirs(assets_dir, exist_ok=True)
-        dialog = PixVerseGenerateDialog(assets_dir, self)
+        # Offer image files already in Project Files as references.
+        reference_images = []
+        try:
+            for file_obj in File.filter():
+                data = getattr(file_obj, "data", {}) or {}
+                if str(data.get("media_type", "")).lower() != "image":
+                    continue
+                path = file_obj.absolute_path()
+                if path and os.path.isfile(path):
+                    reference_images.append(
+                        (os.path.basename(path), path))
+        except Exception:
+            reference_images = []
+        dialog = PixVerseGenerateDialog(
+            assets_dir, self, reference_images=reference_images)
         dialog.media_generated.connect(self.filesView.add_file)
         dialog.exec_()
 

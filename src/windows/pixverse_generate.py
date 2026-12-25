@@ -24,20 +24,23 @@
 
 import base64
 import os
+import shutil
 import time
 
 try:  # OpenShot runtime
     from qt_api import (QCheckBox, QComboBox, QDialog, QFileDialog,
                         QHBoxLayout, QIcon, QLabel, QLineEdit, QMessageBox,
                         QPixmap, QPlainTextEdit, QProgressBar, QPushButton,
-                        QSpinBox, Qt, QThread, QVBoxLayout, pyqtSignal)
+                        QSettings, QSpinBox, Qt, QThread, QVBoxLayout,
+                        pyqtSignal)
     from classes.pixverse_client import (CliPixVerseClient,
                                          GenerationRequest,
                                          MockPixVerseClient, PixVerseClient,
                                          estimate_credits)
 except ImportError:  # standalone prototype/demo
     try:
-        from PySide6.QtCore import Qt, QThread, Signal as pyqtSignal
+        from PySide6.QtCore import (QSettings, Qt, QThread,
+                                       Signal as pyqtSignal)
         from PySide6.QtGui import QIcon, QPixmap
         from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog,
                                        QFileDialog, QHBoxLayout, QLabel,
@@ -45,7 +48,7 @@ except ImportError:  # standalone prototype/demo
                                        QProgressBar, QPushButton, QSpinBox,
                                        QVBoxLayout)
     except ImportError:
-        from PyQt5.QtCore import Qt, QThread, pyqtSignal
+        from PyQt5.QtCore import QSettings, Qt, QThread, pyqtSignal
         from PyQt5.QtGui import QIcon, QPixmap
         from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog,
                                      QFileDialog, QHBoxLayout, QLabel,
@@ -105,13 +108,18 @@ class _GenerateWorker(QThread):
 class PixVerseGenerateDialog(QDialog):
     media_generated = pyqtSignal(str)
 
-    def __init__(self, assets_dir, parent=None):
+    def __init__(self, assets_dir, parent=None, reference_images=None):
         super().__init__(parent)
         self.assets_dir = assets_dir
+        # [(label, path)] image files already in Project Files, offered
+        # as reference images so users need not hunt for the file again.
+        self.reference_images = list(reference_images or [])
         self.worker = None
         self.setWindowTitle("Generate Video with PixVerse")
         self.setMinimumWidth(560)
         self._build_ui()
+        self._restore_settings()
+        self._on_backend_changed()
         self._update_estimate()
 
     # -- UI ------------------------------------------------------------
@@ -184,6 +192,18 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.quality_combo)
         layout.addLayout(row)
 
+        if self.reference_images:
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Project image"))
+            self.reference_combo = QComboBox()
+            self.reference_combo.addItem("None (text-to-video)", "")
+            for label, path in self.reference_images:
+                self.reference_combo.addItem(label, path)
+            self.reference_combo.currentIndexChanged.connect(
+                self._on_reference_picked)
+            row.addWidget(self.reference_combo, 1)
+            layout.addLayout(row)
+
         row = QHBoxLayout()
         row.addWidget(QLabel("Reference image (optional)"))
         self.reference_edit = QLineEdit()
@@ -220,8 +240,14 @@ class PixVerseGenerateDialog(QDialog):
         self.cli_path_edit.setPlaceholderText(
             "pixverse  (npm i -g pixverse, then: pixverse auth login)")
         self.cli_path_edit.setEnabled(False)
+        self.cli_path_edit.textChanged.connect(self._check_cli)
         row.addWidget(self.cli_path_edit)
         layout.addLayout(row)
+
+        self.cli_hint_label = QLabel()
+        self.cli_hint_label.setWordWrap(True)
+        self.cli_hint_label.setVisible(False)
+        layout.addWidget(self.cli_hint_label)
 
         row = QHBoxLayout()
         row.addWidget(QLabel("API key"))
@@ -302,7 +328,76 @@ class PixVerseGenerateDialog(QDialog):
         backend = self._backend()
         self.cli_path_edit.setEnabled(backend == "cli")
         self.api_key_edit.setEnabled(backend == "api")
+        self._check_cli()
         self._update_estimate()
+
+    def _on_reference_picked(self, _index):
+        path = self.reference_combo.currentData() or ""
+        self.reference_edit.setText(path)
+
+    def _cli_program(self):
+        return self.cli_path_edit.text().strip() or "pixverse"
+
+    def _check_cli(self, *_args):
+        # Existence check only (no process spawn): if the CLI is not
+        # installed, say exactly how to get it and block Generate so
+        # the failure is guidance, not a cryptic subprocess error.
+        if self._backend() != "cli":
+            self.cli_hint_label.setVisible(False)
+            self.generate_button.setEnabled(True)
+            return
+        program = self._cli_program()
+        found = shutil.which(program) or (
+            program if os.path.isfile(program)
+            and os.access(program, os.X_OK) else None)
+        if found:
+            self.cli_hint_label.setText(
+                "PixVerse CLI found. If generation reports an auth "
+                "error, run: pixverse auth login")
+            self.generate_button.setEnabled(True)
+        else:
+            self.cli_hint_label.setText(
+                "PixVerse CLI not found (%s). Install it with "
+                "`npm install -g pixverse`, then sign in with "
+                "`pixverse auth login`, or enter the full path above."
+                % program)
+            self.generate_button.setEnabled(False)
+        self.cli_hint_label.setVisible(True)
+
+    def _settings(self):
+        return QSettings("OpenShot", "PixVerseGenerate")
+
+    def _restore_settings(self):
+        settings = self._settings()
+        backend = settings.value("backend", "", type=str)
+        for index in range(self.backend_combo.count()):
+            if self.backend_combo.itemText(index).startswith(backend) \
+                    and backend:
+                self.backend_combo.setCurrentIndex(index)
+                break
+        for combo, key in ((self.model_combo, "model"),
+                           (self.aspect_combo, "aspect_ratio"),
+                           (self.quality_combo, "quality")):
+            value = settings.value(key, "", type=str)
+            if value and combo.findText(value) >= 0:
+                combo.setCurrentText(value)
+        self.duration_spin.setValue(
+            settings.value("duration", 5, type=int))
+        self.audio_check.setChecked(
+            settings.value("generate_audio", False, type=bool))
+        self.cli_path_edit.setText(
+            settings.value("cli_path", "", type=str))
+
+    def _save_settings(self):
+        settings = self._settings()
+        settings.setValue("backend", self.backend_combo.currentText())
+        settings.setValue("model", self.model_combo.currentText())
+        settings.setValue("aspect_ratio", self.aspect_combo.currentText())
+        settings.setValue("quality", self.quality_combo.currentText())
+        settings.setValue("duration", self.duration_spin.value())
+        settings.setValue("generate_audio", self.audio_check.isChecked())
+        settings.setValue("cli_path", self.cli_path_edit.text().strip())
+        settings.sync()
 
     def _browse_reference(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -313,6 +408,7 @@ class PixVerseGenerateDialog(QDialog):
 
     # -- generation ------------------------------------------------------
     def _on_generate(self):
+        self._save_settings()
         request = self._request()
         if not request.prompt:
             QMessageBox.warning(self, "Prompt required",
