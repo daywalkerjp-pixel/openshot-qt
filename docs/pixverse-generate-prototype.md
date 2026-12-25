@@ -145,3 +145,17 @@ in a "Project image" picker that fills the reference path; the
 main window collects them via File.filter() media_type=image.
 Verified standalone: picker fills path, missing-CLI guidance +
 disabled Generate, found-CLI re-enables, settings round-trip.
+
+Reference-image verification (2026-12-25): local-file upload via
+CLI --image failed in this VM with a TLS EPROTO error on the upload
+endpoint (egress proxy; same failure seen in earlier Canvas asset
+uploads) and spent no credits (balance unchanged 44,190). Using an
+image already in the PixVerse account by ID (442225617250947, the
+snowy-street reference) succeeded: Seedance 2.0 Fast 5s 720p,
+135 credits, balance 44,190 -> 44,055, reference composition
+preserved with a forward dolly. So the reference path works; local
+upload remains unverified only in this proxied environment and is
+documented as a troubleshooting item in the guide. Also fixed:
+Windows npm .cmd shim launch via cmd.exe in CliPixVerseClient
+(unverified on real Windows). Full user guide added:
+docs/pixverse-generate-guide.md (EN/JA how-to, tips, FAQ).

@@ -285,9 +285,20 @@ class CliPixVerseClient:
         env = {key: value for key, value in os.environ.items()
                if key not in ("LD_LIBRARY_PATH", "LD_PRELOAD",
                               "PYTHONHOME", "PYTHONPATH")}
+        command = [self.cli_path] + args
+        if os.name == "nt":
+            # npm installs the CLI as a .cmd shim on Windows, which
+            # CreateProcess cannot launch directly; route it through
+            # cmd.exe. Resolve via PATH first so a bare "pixverse"
+            # also works.
+            import shutil
+            resolved = shutil.which(self.cli_path) or self.cli_path
+            if resolved.lower().endswith((".cmd", ".bat")):
+                command = [os.environ.get("COMSPEC", "cmd.exe"),
+                           "/c", resolved] + args
         try:
             proc = subprocess.run(
-                [self.cli_path] + args, capture_output=True, text=True,
+                command, capture_output=True, text=True,
                 timeout=self.timeout, env=env)
         except FileNotFoundError:
             raise RuntimeError(
