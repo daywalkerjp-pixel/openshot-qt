@@ -7,12 +7,14 @@
  folder -> emit `media_generated(path)` so the main window can add the
  file to Project Files (same hand-off the Animated Title dialog uses).
 
- Mock mode is ON by default in this prototype: no network, no credits,
- a locally generated sample MP4 is imported instead. Turning mock off
- requires a PixVerse API key (platform.pixverse.ai); API credits are
- separate from PixVerse Web / CPP credits. The key is kept in memory
- only here; production should store it in the OS keyring, never in the
- project file.
+ Backends: Mock (default; no network, no credits, imports a local
+ sample MP4), PixVerse CLI (recommended: official `pixverse` CLI with
+ the user's own account login, spends normal Web/CPP credits, and
+ exposes third-party models such as Seedance/Kling/Veo/Wan), and the
+ developer API key (platform.pixverse.ai; API credits are a separate
+ pool and only PixVerse's own models are available). The API key is
+ kept in memory only here; production should store it in the OS
+ keyring, never in the project file.
 
  @section LICENSE
  Copyright (c) 2008-2026 OpenShot Studios, LLC
@@ -28,7 +30,8 @@ try:  # OpenShot runtime
                         QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                         QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
                         QThread, QVBoxLayout, pyqtSignal)
-    from classes.pixverse_client import (GenerationRequest,
+    from classes.pixverse_client import (CliPixVerseClient,
+                                         GenerationRequest,
                                          MockPixVerseClient, PixVerseClient,
                                          estimate_credits)
 except ImportError:  # standalone prototype/demo
@@ -48,7 +51,8 @@ except ImportError:  # standalone prototype/demo
                                      QVBoxLayout)
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-    from classes.pixverse_client import (GenerationRequest,
+    from classes.pixverse_client import (CliPixVerseClient,
+                                         GenerationRequest,
                                          MockPixVerseClient, PixVerseClient,
                                          estimate_credits)
 
@@ -121,7 +125,13 @@ class PixVerseGenerateDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(QLabel("Model"))
         self.model_combo = QComboBox()
-        self.model_combo.addItems(["v6", "c1", "v7"])
+        self.model_combo.addItems([
+            "v7", "v6", "pixverse-c1",
+            "seedance-2.0-standard", "seedance-2.0-fast",
+            "seedance-2.0-mini", "seedance-2.5",
+            "kling-o3-pro", "kling-3.0-pro", "kling-4.0",
+            "veo-3.1-fast", "veo-3.1-lite", "veo-3.1-standard",
+            "wan-3.0"])
         row.addWidget(self.model_combo)
         row.addWidget(QLabel("Duration (s)"))
         self.duration_spin = QSpinBox()
@@ -153,10 +163,29 @@ class PixVerseGenerateDialog(QDialog):
         row = QHBoxLayout()
         self.audio_check = QCheckBox("Generate audio")
         row.addWidget(self.audio_check)
-        self.mock_check = QCheckBox("Mock mode (no network / no credits)")
-        self.mock_check.setChecked(True)
-        self.mock_check.toggled.connect(self._on_mock_toggled)
-        row.addWidget(self.mock_check)
+        row.addWidget(QLabel("Backend"))
+        self.backend_combo = QComboBox()
+        # CLI is the recommended real backend: it spends the account's
+        # normal Web/CPP credits and exposes third-party models. The
+        # developer API uses a separate credit pool and PixVerse's own
+        # models only. Mock stays the default so opening the dialog can
+        # never spend credits by accident.
+        self.backend_combo.addItems([
+            "Mock (no network / no credits)",
+            "PixVerse CLI (account credits)",
+            "Developer API key (separate API credits)"])
+        self.backend_combo.currentTextChanged.connect(
+            self._on_backend_changed)
+        row.addWidget(self.backend_combo)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("CLI path"))
+        self.cli_path_edit = QLineEdit()
+        self.cli_path_edit.setPlaceholderText(
+            "pixverse  (npm i -g pixverse, then: pixverse auth login)")
+        self.cli_path_edit.setEnabled(False)
+        row.addWidget(self.cli_path_edit)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -209,15 +238,35 @@ class PixVerseGenerateDialog(QDialog):
             reference_image=self.reference_edit.text().strip(),
             generate_audio=self.audio_check.isChecked())
 
-    def _update_estimate(self, *_args):
-        credits = estimate_credits(self._request())
-        note = "mock: free" if self.mock_check.isChecked() else \
-            "estimate only; PixVerse decides actual billing"
-        self.estimate_label.setText(
-            "Estimated cost: %d API credits (%s)" % (credits, note))
+    def _backend(self):
+        text = self.backend_combo.currentText()
+        if text.startswith("PixVerse CLI"):
+            return "cli"
+        if text.startswith("Developer API"):
+            return "api"
+        return "mock"
 
-    def _on_mock_toggled(self, checked):
-        self.api_key_edit.setEnabled(not checked)
+    def _update_estimate(self, *_args):
+        backend = self._backend()
+        if backend == "mock":
+            self.estimate_label.setText("Mock mode: no credits are spent.")
+        elif backend == "cli":
+            # Exact per-model prices live in the PixVerse account; the
+            # dialog cannot know them offline, so do not invent a number.
+            self.estimate_label.setText(
+                "Spends your PixVerse account (Web/CPP) credits. "
+                "Exact cost depends on model/quality/duration; "
+                "check with `pixverse account info`.")
+        else:
+            credits = estimate_credits(self._request())
+            self.estimate_label.setText(
+                "Estimated cost: %d API credits (estimate only; "
+                "PixVerse decides actual billing)" % credits)
+
+    def _on_backend_changed(self, *_args):
+        backend = self._backend()
+        self.cli_path_edit.setEnabled(backend == "cli")
+        self.api_key_edit.setEnabled(backend == "api")
         self._update_estimate()
 
     def _browse_reference(self):
@@ -239,8 +288,18 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Reference image",
                                 "Reference image file not found.")
             return
-        mock = self.mock_check.isChecked()
-        if not mock:
+        backend = self._backend()
+        if backend == "cli":
+            answer = QMessageBox.question(
+                self, "Confirm generation",
+                "Generate %ds at %s with %s via the PixVerse CLI?\n"
+                "This spends your PixVerse account (Web/CPP) credits."
+                % (request.duration, request.quality, request.model))
+            if answer != QMessageBox.Yes:
+                return
+            client = CliPixVerseClient(
+                self.cli_path_edit.text().strip() or "pixverse")
+        elif backend == "api":
             if not self.api_key_edit.text().strip():
                 QMessageBox.warning(self, "API key required",
                                     "Enter a PixVerse API key, or use "

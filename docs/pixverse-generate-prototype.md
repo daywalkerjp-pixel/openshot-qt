@@ -70,3 +70,28 @@ the system ffmpeg, and Windows users may not have ffmpeg on PATH.
 5. Optional: place the imported clip at the playhead.
 6. i18n strings, tests for the client request/response handling with a
    fake transport.
+
+## Backend decision: official CLI first (2026-12-25)
+
+Researched after the first prototype push:
+
+- The developer API (platform.pixverse.ai) bills a **separate API
+  credit pool** (official pricing doc: 225 credits = USD 1; V7 720p =
+  16 credits/s). Web/CPP credits cannot be spent through it, and only
+  PixVerse's own models (V7/V6/C1/V5.x) are offered -- no Seedance,
+  Kling, Veo or Wan.
+- The official PixVerse CLI (`npm i -g pixverse`, OAuth device login)
+  spends the account's **normal Web/CPP credits** and exposes
+  third-party models hosted by PixVerse (Seedance 2.0/2.5, Kling,
+  Veo 3.1, Wan 3.0, ...; verified against CLI v1.5.1
+  `capabilities --json` and `create video --help`).
+
+Decision: for a fork release aimed at individual creators, the CLI is
+the primary backend. The dialog now offers three backends -- Mock
+(default, spends nothing), PixVerse CLI (recommended), and developer
+API key (kept for completeness). `CliPixVerseClient` drives
+`create video --no-wait --json`, polls `task status --json`
+(done=1, failed=7/8/17 per the CLI contract), and downloads via
+`asset download --dest`. JSON fields are parsed defensively because
+the exact schema is not a documented contract; verified end to end
+against a fake CLI, not yet against a real credit-spending run.

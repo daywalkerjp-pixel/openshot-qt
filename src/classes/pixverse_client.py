@@ -243,3 +243,157 @@ class PixVerseClient:
     def download(self, result, dest_path):
         urllib.request.urlretrieve(result.url, dest_path)
         return dest_path
+
+
+class CliPixVerseClient:
+    """Backend driving the official PixVerse CLI (npm package `pixverse`).
+
+    The CLI authenticates with the user's own PixVerse account via OAuth
+    (`pixverse auth login`), so generation spends the account's normal
+    Web/CPP credits -- unlike the developer API, whose credits are a
+    separate pool and which only offers PixVerse's own models. The CLI
+    also exposes third-party models hosted by PixVerse (Seedance, Kling,
+    Veo, Wan, ...), which is why it is the recommended backend for a
+    personal/fork build.
+
+    Commands used (CLI v1.5.1):
+      pixverse create video --prompt ... -m <model> -d <s> -q <quality>
+                            --aspect-ratio <r> [--image <path>]
+                            [--audio|--no-audio] --no-wait --json
+      pixverse task status <id> --json
+      pixverse asset download <id> --dest <dir> --json
+    JSON field names are parsed defensively (id/video_id/task_id,
+    status/state, url/video_url/download_url) because the exact schema
+    is not part of the CLI's documented contract.
+    """
+
+    def __init__(self, cli_path="pixverse", timeout=120):
+        self.cli_path = cli_path or "pixverse"
+        self.timeout = timeout
+
+    # -- subprocess plumbing -------------------------------------------
+    def _run_json(self, args):
+        import subprocess
+        try:
+            proc = subprocess.run(
+                [self.cli_path] + args, capture_output=True, text=True,
+                timeout=self.timeout)
+        except FileNotFoundError:
+            raise RuntimeError(
+                "PixVerse CLI not found: %s\nInstall it with "
+                "`npm install -g pixverse`, then run `pixverse auth login`."
+                % self.cli_path)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("PixVerse CLI timed out: %s" % " ".join(args))
+        stdout = (proc.stdout or "").strip()
+        payload = None
+        if stdout:
+            try:
+                payload = json.loads(stdout)
+            except ValueError:
+                # Tolerate log lines around the JSON object.
+                start, end = stdout.find("{"), stdout.rfind("}")
+                if 0 <= start < end:
+                    try:
+                        payload = json.loads(stdout[start:end + 1])
+                    except ValueError:
+                        payload = None
+        if proc.returncode != 0:
+            detail = (proc.stderr or stdout or "").strip()
+            hint = ""
+            if proc.returncode == 3:
+                hint = "\nRun `pixverse auth login` to sign in."
+            elif proc.returncode == 4:
+                hint = "\nAccount credits are insufficient for this request."
+            raise RuntimeError("PixVerse CLI failed (exit %d): %s%s"
+                               % (proc.returncode, detail[:500], hint))
+        if payload is None:
+            raise RuntimeError("PixVerse CLI returned no JSON: %s"
+                               % stdout[:500])
+        return payload
+
+    @staticmethod
+    def _find(payload, keys):
+        """Depth-first search for the first non-empty value among keys."""
+        if isinstance(payload, dict):
+            for key in keys:
+                value = payload.get(key)
+                if value not in (None, "", [], {}):
+                    return value
+            for value in payload.values():
+                found = CliPixVerseClient._find(value, keys)
+                if found is not None:
+                    return found
+        elif isinstance(payload, list):
+            for item in payload:
+                found = CliPixVerseClient._find(item, keys)
+                if found is not None:
+                    return found
+        return None
+
+    # -- interface ------------------------------------------------------
+    def submit(self, req):
+        args = ["create", "video",
+                "--prompt", req.prompt,
+                "-m", req.model,
+                "-d", str(int(req.duration)),
+                "-q", req.quality,
+                "--aspect-ratio", req.aspect_ratio,
+                "--audio" if req.generate_audio else "--no-audio",
+                "--no-wait", "--json"]
+        if req.reference_image:
+            args += ["--image", req.reference_image]
+        payload = self._run_json(args)
+        video_id = self._find(payload, ("video_id", "task_id", "id"))
+        if video_id is None:
+            raise RuntimeError("PixVerse CLI submit returned no task id: %s"
+                               % str(payload)[:500])
+        return GenerationResult(video_id=str(video_id), status="pending",
+                                extra={"submit": payload})
+
+    def poll(self, video_id):
+        payload = self._run_json(["task", "status", str(video_id), "--json"])
+        status = self._find(payload, ("status", "state"))
+        url = self._find(payload, ("url", "video_url", "download_url")) or ""
+        # CLI contract: done=1; retry=5,9,10; failed=7,8,17.
+        if status == 1 or (isinstance(status, str)
+                           and status.lower() in ("succeeded", "success",
+                                                  "completed", "done")):
+            return GenerationResult(video_id=video_id, status="succeeded",
+                                    progress=100, url=str(url),
+                                    extra={"poll": payload})
+        if status in (7, 8, 17) or (isinstance(status, str)
+                                    and status.lower() in ("failed",
+                                                           "error")):
+            return GenerationResult(video_id=video_id, status="failed",
+                                    error=str(payload)[:500])
+        progress = self._find(payload, ("progress", "percent")) or 0
+        try:
+            progress = int(progress)
+        except (TypeError, ValueError):
+            progress = 0
+        return GenerationResult(video_id=video_id, status="running",
+                                progress=max(0, min(99, progress)))
+
+    def download(self, result, dest_path):
+        if result.url.startswith(("http://", "https://")):
+            urllib.request.urlretrieve(result.url, dest_path)
+            return dest_path
+        dest_dir = os.path.dirname(os.path.abspath(dest_path))
+        os.makedirs(dest_dir, exist_ok=True)
+        before = set(os.listdir(dest_dir))
+        payload = self._run_json(
+            ["asset", "download", str(result.video_id),
+             "--dest", dest_dir, "--json"])
+        path = self._find(payload, ("path", "file", "dest", "local_path"))
+        if not path or not os.path.isfile(str(path)):
+            new_files = [name for name in os.listdir(dest_dir)
+                         if name not in before]
+            if not new_files:
+                raise RuntimeError(
+                    "PixVerse CLI download produced no file: %s"
+                    % str(payload)[:500])
+            path = os.path.join(dest_dir, sorted(new_files)[-1])
+        if os.path.abspath(str(path)) != os.path.abspath(dest_path):
+            shutil.move(str(path), dest_path)
+        return dest_path
