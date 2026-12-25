@@ -104,3 +104,20 @@ spends normal account credits. One defect found and fixed: the
 media CDN URL from `task status` returns HTTP 403 to a plain fetch,
 so download now prefers `asset download` and only falls back to
 the URL. Downloaded file verified: 1280x720, H.264, yuv420p, 5.04s.
+
+## PixVerse-specific dialog + official logo (2026-12-25)
+
+Director decision: because the PixVerse CLI also reaches the
+third-party models PixVerse hosts (Seedance, Kling, Veo, Wan), a
+PixVerse-specific dialog is sufficient -- no generic multi-provider
+abstraction needed for the fork release.
+
+The dialog header now shows the official PixVerse logo, downloaded
+from the official brand page (https://pixverse.ai/en/brand, "free to
+download and use"): horizontal color logo, white wordmark for dark
+themes and dark wordmark for light themes, selected by palette
+lightness at runtime, next to a "Powered by PixVerse" header line.
+The logo PNGs are rendered from the official SVGs and embedded as
+base64 in the dialog module so it stays self-contained; artwork is
+unmodified per the brand guidelines. PixVerse is a trademark of its owner; this
+fork is not affiliated with or endorsed by PixVerse.
