@@ -95,3 +95,12 @@ API key (kept for completeness). `CliPixVerseClient` drives
 `asset download --dest`. JSON fields are parsed defensively because
 the exact schema is not a documented contract; verified end to end
 against a fake CLI, not yet against a real credit-spending run.
+
+Real-run verification (2026-12-25): Seedance 2.0 Fast, 5s, 720p,
+16:9, no audio via `CliPixVerseClient` against the authenticated
+CLI. Submit returned `cost_credits: 135`; account balance went
+44,460 -> 44,325 (daily 60 + bonus 75), confirming CLI generation
+spends normal account credits. One defect found and fixed: the
+media CDN URL from `task status` returns HTTP 403 to a plain fetch,
+so download now prefers `asset download` and only falls back to
+the URL. Downloaded file verified: 1280x720, H.264, yuv420p, 5.04s.

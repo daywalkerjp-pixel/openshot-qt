@@ -264,7 +264,11 @@ class CliPixVerseClient:
       pixverse asset download <id> --dest <dir> --json
     JSON field names are parsed defensively (id/video_id/task_id,
     status/state, url/video_url/download_url) because the exact schema
-    is not part of the CLI's documented contract.
+    is not part of the CLI's documented contract. Verified against a
+    real run 2026-12-25 (Seedance 2.0 Fast, 5s, 720p, 135 account
+    credits): submit returns {video_id, status: "submitted",
+    cost_credits, params}; task status returns status 1 + media URL
+    on success; asset download returns {id, type, file}.
     """
 
     def __init__(self, cli_path="pixverse", timeout=120):
@@ -376,9 +380,19 @@ class CliPixVerseClient:
                                 progress=max(0, min(99, progress)))
 
     def download(self, result, dest_path):
-        if result.url.startswith(("http://", "https://")):
-            urllib.request.urlretrieve(result.url, dest_path)
-            return dest_path
+        # Prefer `asset download`: the media CDN URL from task status
+        # returned HTTP 403 to a plain urllib fetch in a real run
+        # (2026-12-25, Seedance 2.0 Fast test), while the CLI download
+        # worked. Fall back to the URL only if the CLI path fails.
+        try:
+            return self._download_via_cli(result, dest_path)
+        except RuntimeError:
+            if result.url.startswith(("http://", "https://")):
+                urllib.request.urlretrieve(result.url, dest_path)
+                return dest_path
+            raise
+
+    def _download_via_cli(self, result, dest_path):
         dest_dir = os.path.dirname(os.path.abspath(dest_path))
         os.makedirs(dest_dir, exist_ok=True)
         before = set(os.listdir(dest_dir))
