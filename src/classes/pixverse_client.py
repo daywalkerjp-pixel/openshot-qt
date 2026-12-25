@@ -278,10 +278,17 @@ class CliPixVerseClient:
     # -- subprocess plumbing -------------------------------------------
     def _run_json(self, args):
         import subprocess
+        # The host app may run packaged (AppImage/bundle) with its own
+        # library paths exported; inheriting them breaks the external
+        # CLI's node runtime (observed: exit 127 inside OpenShot's
+        # AppImage). Strip loader/Python overrides for the child.
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("LD_LIBRARY_PATH", "LD_PRELOAD",
+                              "PYTHONHOME", "PYTHONPATH")}
         try:
             proc = subprocess.run(
                 [self.cli_path] + args, capture_output=True, text=True,
-                timeout=self.timeout)
+                timeout=self.timeout, env=env)
         except FileNotFoundError:
             raise RuntimeError(
                 "PixVerse CLI not found: %s\nInstall it with "

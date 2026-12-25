@@ -121,3 +121,16 @@ The logo PNGs are rendered from the official SVGs and embedded as
 base64 in the dialog module so it stays self-contained; artwork is
 unmodified per the brand guidelines. PixVerse is a trademark of its owner; this
 fork is not affiliated with or endorsed by PixVerse.
+
+GUI end-to-end verification (2026-12-25): OpenShot 4.3.0 AppImage,
+Generate > Generate with PixVerse..., Seedance 2.0 Fast, 5s, 720p,
+CLI backend. First attempt failed with exit 127: the packaged app
+exports its own LD_LIBRARY_PATH/PYTHON* variables and the CLI's node
+runtime inherited them. `CliPixVerseClient` now strips
+LD_LIBRARY_PATH, LD_PRELOAD, PYTHONHOME and PYTHONPATH from the
+child environment. After the fix: generation completed in the
+dialog (100%, "Imported: pixverse-seedance-2.0-fast-....mp4"), the
+clip appeared in Project Files with thumbnail, balance moved
+44,325 -> 44,190 (135 credits), file verified 1280x720 H.264
+yuv420p 5.04s. The full path menu -> dialog -> CLI generation ->
+asset import is verified.
