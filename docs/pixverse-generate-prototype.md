@@ -1,8 +1,11 @@
 # PixVerse video generation dialog — prototype (mock-first)
 
-Status: prototype on the `pixverse-generate-prototype` branch of the fork.
-Not wired into the main window yet; mock mode only has been exercised.
-No network calls and no credits are used in mock mode.
+Status: prototype on the `pixverse-generate-prototype` branch of the fork,
+wired into the main window (Generate menu -> "Generate with PixVerse...",
+Ctrl+Shift+G). Verified end to end in mock mode inside OpenShot 4.3.0
+(menu -> dialog -> mock generation -> file appears in Project Files).
+No network calls and no credits are used in mock mode. The real API
+client is still a skeleton and has not been exercised.
 
 ## Why
 
@@ -37,23 +40,19 @@ An API key comes from https://platform.pixverse.ai and needs its own
 balance. The dialog states this next to the key field and in the
 confirmation prompt.
 
-## Wiring into the main window (next step, not done yet)
+## Main window wiring (done)
 
-Next to the existing `actionGenerate` (Ctrl+G, ComfyUI) in
-`windows/main_window.py`, add e.g. "Generate with PixVerse..." that opens
-the dialog with the project assets folder and imports the result:
+`windows/main_window.py` gains a top-level **Generate** menu (inserted
+before View) holding the existing ComfyUI `actionGenerate` (Ctrl+G) and
+the new `actionPixVerseGenerate` (Ctrl+Shift+G).
+`actionPixVerseGenerate_trigger` lazily imports the dialog, points it at
+`<USER_PATH>/pixverse-output`, and connects `media_generated` to
+`filesView.add_file` — the existing import entry point also used for
+command-line file arguments in `classes/app.py`.
 
-```python
-from windows.pixverse_generate import PixVerseGenerateDialog
-
-def actionPixVerseGenerate_trigger(self, checked=True):
-    dialog = PixVerseGenerateDialog(self._project_assets_dir(), self)
-    dialog.media_generated.connect(self.filesView.add_file)
-    dialog.exec_()
-```
-
-`filesView.add_file(path)` is the existing import entry point
-(also used for command-line file arguments in `classes/app.py`).
+Note from testing: the mock sample is an embedded MP4, not an ffmpeg
+call. The packaged app runs with a modified library path that breaks
+the system ffmpeg, and Windows users may not have ffmpeg on PATH.
 
 ## Before this could become a PR
 

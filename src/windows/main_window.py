@@ -2799,6 +2799,17 @@ class MainWindow(AssetKeyboardMixin, updates.UpdateWatcher, QMainWindow):
     def actionGenerate_trigger(self, checked=True):
         self.generation_service.action_generate_trigger(checked=checked)
 
+    def actionPixVerseGenerate_trigger(self, checked=True):
+        # Prototype: hosted-provider generation dialog (mock-first).
+        # Imported lazily so startup does not pay for it.
+        from windows.pixverse_generate import PixVerseGenerateDialog
+
+        assets_dir = os.path.join(info.USER_PATH, "pixverse-output")
+        os.makedirs(assets_dir, exist_ok=True)
+        dialog = PixVerseGenerateDialog(assets_dir, self)
+        dialog.media_generated.connect(self.filesView.add_file)
+        dialog.exec_()
+
     def _on_generation_job_finished(self, job_id, status):
         self.generation_service.on_generation_job_finished(job_id, status)
 
@@ -4772,6 +4783,21 @@ class MainWindow(AssetKeyboardMixin, updates.UpdateWatcher, QMainWindow):
         self.actionGenerate.setShortcut(QKeySequence("Ctrl+G"))
         self.actionGenerate.setShortcutContext(Qt.ApplicationShortcut)
         self.actionGenerate.triggered.connect(self.actionGenerate_trigger)
+
+        self.actionPixVerseGenerate = QAction(_("Generate with PixVerse..."), self)
+        self.actionPixVerseGenerate.setObjectName("actionPixVerseGenerate")
+        self.actionPixVerseGenerate.setIcon(QIcon(sparkle_icon_path))
+        self.actionPixVerseGenerate.setShortcut(QKeySequence("Ctrl+Shift+G"))
+        self.actionPixVerseGenerate.setShortcutContext(Qt.ApplicationShortcut)
+        self.actionPixVerseGenerate.triggered.connect(self.actionPixVerseGenerate_trigger)
+
+        # Top-level Generate menu: local ComfyUI generation plus hosted
+        # providers. Inserted before the View menu.
+        self.menuGenerate = QMenu(_("Generate"), self)
+        self.menuGenerate.setObjectName("menuGenerate")
+        self.menuGenerate.addAction(self.actionGenerate)
+        self.menuGenerate.addAction(self.actionPixVerseGenerate)
+        self.menuBar().insertMenu(self.menuView.menuAction(), self.menuGenerate)
 
         self.actionCancelGenerationJob = QAction(_("Cancel Job"), self)
         self.actionCancelGenerationJob.setObjectName("actionCancelGenerationJob")
