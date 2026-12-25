@@ -112,7 +112,7 @@ jobs:
             OpenShot-*-PixVerse-Edition-windows-x64-portable.zip.sha256sum
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
