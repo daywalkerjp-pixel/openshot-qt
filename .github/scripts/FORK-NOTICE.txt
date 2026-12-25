@@ -1,0 +1,25 @@
+OpenShot 4.3.0 - unofficial fork build (PixVerse Edition)
+==========================================================
+
+This AppImage is the official OpenShot 4.3.0 Linux build with two
+community changes applied to its Python files:
+
+1. PixVerse Generate add-on (Powered by PixVerse)
+   Generate > Generate with PixVerse... (Ctrl+Shift+G)
+   Source: https://github.com/daywalkerjp-pixel/openshot-qt/tree/pixverse-generate-prototype
+   Requires the official PixVerse CLI once:
+     npm install -g pixverse
+     pixverse auth login
+   Generation spends your PixVerse account credits.
+
+2. Animated Title system-font paths (Japanese/CJK 3D titles)
+   Title > Animated Title > Font Name now lists system fonts and
+   passes the font file to Blender (Blender 5.0+ required).
+   Source: https://github.com/daywalkerjp-pixel/openshot-qt/tree/animated-title-font-paths
+   Upstream PR: https://github.com/OpenShot/openshot-qt/pull/6311
+
+OpenShot is free software under GPLv3 or later; corresponding source
+is at the links above and https://github.com/OpenShot/openshot-qt
+This fork is not affiliated with or endorsed by OpenShot Studios or
+PixVerse. PixVerse is a trademark of its owner; the in-dialog logo is
+the official file from https://pixverse.ai/en/brand, unmodified.

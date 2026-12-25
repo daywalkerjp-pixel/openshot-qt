@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Apply PixVerse Edition changes to an extracted official OpenShot build.
+
+Used by .github/workflows/build-pixverse-edition.yml. The main_window.py
+patch blocks below are copied verbatim from the drop-in installer
+(tools/pixverse-addon/install.py); anchors must match exactly once or
+nothing is changed. Also copies the Animated Title font-path files from
+the animated-title-font-paths branch checkout.
+
+License: GPLv3 or later (same as OpenShot). Powered by PixVerse.
+"""
+import argparse
+import os
+import pathlib
+import shutil
+import sys
+
+MARKER = "actionPixVerseGenerate"
+
+TRIGGER_ANCHOR = (
+    "    def actionGenerate_trigger(self, checked=True):\n"
+    "        self.generation_service.action_generate_trigger(checked=checked)\n")
+TRIGGER_BLOCK = TRIGGER_ANCHOR + '''
+    def actionPixVerseGenerate_trigger(self, checked=True):
+        # Hosted-provider generation dialog (PixVerse add-on).
+        # Imported lazily so startup does not pay for it.
+        from windows.pixverse_generate import PixVerseGenerateDialog
+
+        assets_dir = os.path.join(info.USER_PATH, "pixverse-output")
+        os.makedirs(assets_dir, exist_ok=True)
+        # Offer image files already in Project Files as references.
+        reference_images = []
+        try:
+            for file_obj in File.filter():
+                data = getattr(file_obj, "data", {}) or {}
+                if str(data.get("media_type", "")).lower() != "image":
+                    continue
+                path = file_obj.absolute_path()
+                if path and os.path.isfile(path):
+                    reference_images.append(
+                        (os.path.basename(path), path))
+        except Exception:
+            reference_images = []
+        dialog = PixVerseGenerateDialog(
+            assets_dir, self, reference_images=reference_images)
+        dialog.media_generated.connect(self.filesView.add_file)
+        dialog.exec_()
+'''
+
+ACTION_ANCHOR = (
+    "        self.actionGenerate.triggered.connect("
+    "self.actionGenerate_trigger)\n")
+ACTION_BLOCK = ACTION_ANCHOR + '''
+        self.actionPixVerseGenerate = QAction(_("Generate with PixVerse..."), self)
+        self.actionPixVerseGenerate.setObjectName("actionPixVerseGenerate")
+        self.actionPixVerseGenerate.setIcon(QIcon(sparkle_icon_path))
+        self.actionPixVerseGenerate.setShortcut(QKeySequence("Ctrl+Shift+G"))
+        self.actionPixVerseGenerate.setShortcutContext(Qt.ApplicationShortcut)
+        self.actionPixVerseGenerate.triggered.connect(self.actionPixVerseGenerate_trigger)
+
+        # Top-level Generate menu: local ComfyUI generation plus hosted
+        # providers. Inserted before the View menu.
+        self.menuGenerate = QMenu(_("Generate"), self)
+        self.menuGenerate.setObjectName("menuGenerate")
+        self.menuGenerate.addAction(self.actionGenerate)
+        self.menuGenerate.addAction(self.actionPixVerseGenerate)
+        self.menuBar().insertMenu(self.menuView.menuAction(), self.menuGenerate)
+'''
+
+
+def patch_main_window(path):
+    text = path.read_text(encoding="utf-8")
+    if MARKER in text:
+        print("main_window.py already patched")
+        return
+    for anchor in (TRIGGER_ANCHOR, ACTION_ANCHOR):
+        if text.count(anchor) != 1:
+            sys.exit("anchor found %d times (expected 1): %r"
+                     % (text.count(anchor), anchor[:60]))
+    text = text.replace(TRIGGER_ANCHOR, TRIGGER_BLOCK, 1)
+    text = text.replace(ACTION_ANCHOR, ACTION_BLOCK, 1)
+    compile(text, str(path), "exec")
+    path.write_text(text, encoding="utf-8")
+    print("patched", path)
+
+
+def copy_file(src, dst):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    print("copy", src, "->", dst)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True,
+                    help="dir containing windows/main_window.py")
+    ap.add_argument("--pixverse-src", required=True,
+                    help="src/ of the pixverse-generate-prototype checkout")
+    ap.add_argument("--font-src", required=True,
+                    help="src/ of the animated-title-font-paths checkout")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root)
+    if not (root / "windows" / "main_window.py").exists():
+        sys.exit("windows/main_window.py not found under %s" % root)
+    pix = pathlib.Path(args.pixverse_src)
+    copy_file(pix / "windows" / "pixverse_generate.py",
+              root / "windows" / "pixverse_generate.py")
+    copy_file(pix / "classes" / "pixverse_client.py",
+              root / "classes" / "pixverse_client.py")
+    # Only the files the font branch changes (PR #6311, 16 files), so a
+    # develop-based checkout cannot leak unrelated changes into a
+    # release build.
+    font_src = pathlib.Path(args.font_src)
+    font_rel = [
+        "blender/scripts/base.py.in", "blender/scripts/blinds.py.in",
+        "blender/scripts/colors.py.in", "blender/scripts/dissolve.py.in",
+        "blender/scripts/earth.py.in", "blender/scripts/explode.py.in",
+        "blender/scripts/fly_by_1.py.in",
+        "blender/scripts/fly_by_two_titles.py.in",
+        "blender/scripts/glare.py.in", "blender/scripts/glass_slider.py.in",
+        "blender/scripts/neon_curves.py.in",
+        "blender/scripts/rotate_360.py.in",
+        "blender/scripts/slide_left_to_right.py.in",
+        "blender/scripts/wireframe_text.py.in",
+        "blender/scripts/zoom_clapboard.py.in",
+        "windows/views/blender_listview.py",
+    ]
+    for rel in font_rel:
+        src = font_src / rel
+        if not src.exists():
+            sys.exit("font-fix file missing: %s" % src)
+        copy_file(src, root / rel)
+    patch_main_window(root / "windows" / "main_window.py")
+    print("PixVerse Edition changes applied to", root)
+
+
+if __name__ == "__main__":
+    main()
