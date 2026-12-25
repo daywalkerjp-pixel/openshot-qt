@@ -1,0 +1,804 @@
+"""
+ @file
+ @brief "Generate with PixVerse" dialog (prototype, mock-first).
+
+ Flow: prompt/settings -> credit estimate + confirmation -> background
+ submit/poll with progress + cancel -> download into the project assets
+ folder -> emit `media_generated(path)` so the main window can add the
+ file to Project Files (same hand-off the Animated Title dialog uses).
+
+ Backends: Mock (default; no network, no credits, imports a local
+ sample MP4), PixVerse CLI (recommended: official `pixverse` CLI with
+ the user's own account login, spends normal Web/CPP credits, and
+ exposes third-party models such as Seedance/Kling/Veo/Wan), and the
+ developer API key (platform.pixverse.ai; API credits are a separate
+ pool and only PixVerse's own models are available). The API key is
+ kept in memory only here; production should store it in the OS
+ keyring, never in the project file.
+
+ @section LICENSE
+ Copyright (c) 2008-2026 OpenShot Studios, LLC
+ This file is part of OpenShot Video Editor (http://www.openshot.org),
+ licensed under the GNU General Public License v3 or later.
+"""
+
+import base64
+import os
+import shutil
+import time
+
+try:  # OpenShot runtime
+    from qt_api import (QCheckBox, QComboBox, QDialog, QFileDialog,
+                        QHBoxLayout, QIcon, QLabel, QLineEdit, QMessageBox,
+                        QPixmap, QPlainTextEdit, QProgressBar, QPushButton,
+                        QSettings, QSpinBox, Qt, QThread, QVBoxLayout,
+                        pyqtSignal)
+    from classes.pixverse_client import (CliPixVerseClient,
+                                         GenerationRequest,
+                                         MockPixVerseClient, PixVerseClient,
+                                         estimate_credits)
+except ImportError:  # standalone prototype/demo
+    try:
+        from PySide6.QtCore import (QSettings, Qt, QThread,
+                                       Signal as pyqtSignal)
+        from PySide6.QtGui import QIcon, QPixmap
+        from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog,
+                                       QFileDialog, QHBoxLayout, QLabel,
+                                       QLineEdit, QMessageBox, QPlainTextEdit,
+                                       QProgressBar, QPushButton, QSpinBox,
+                                       QVBoxLayout)
+    except ImportError:
+        from PyQt5.QtCore import QSettings, Qt, QThread, pyqtSignal
+        from PyQt5.QtGui import QIcon, QPixmap
+        from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog,
+                                     QFileDialog, QHBoxLayout, QLabel,
+                                     QLineEdit, QMessageBox, QPlainTextEdit,
+                                     QProgressBar, QPushButton, QSpinBox,
+                                     QVBoxLayout)
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from classes.pixverse_client import (CliPixVerseClient,
+                                         GenerationRequest,
+                                         MockPixVerseClient, PixVerseClient,
+                                         estimate_credits)
+
+
+class _GenerateWorker(QThread):
+    progress_changed = pyqtSignal(int, str)
+    finished_ok = pyqtSignal(str)     # downloaded file path
+    failed = pyqtSignal(str)
+
+    def __init__(self, client, request, dest_path, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.request = request
+        self.dest_path = dest_path
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def run(self):
+        try:
+            self.progress_changed.emit(2, "Submitting...")
+            result = self.client.submit(self.request)
+            while True:
+                if self._cancelled:
+                    self.failed.emit("Cancelled.")
+                    return
+                result = self.client.poll(result.video_id)
+                if result.status == "succeeded":
+                    break
+                if result.status == "failed":
+                    self.failed.emit(result.error or "Generation failed.")
+                    return
+                self.progress_changed.emit(
+                    max(5, result.progress),
+                    "Generating... %d%%" % result.progress)
+                time.sleep(0.5)
+            self.progress_changed.emit(96, "Downloading...")
+            os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
+            self.client.download(result, self.dest_path)
+            self.progress_changed.emit(100, "Done.")
+            self.finished_ok.emit(self.dest_path)
+        except Exception as exc:  # surfaced in the dialog, never swallowed
+            self.failed.emit(str(exc))
+
+
+class PixVerseGenerateDialog(QDialog):
+    media_generated = pyqtSignal(str)
+
+    def __init__(self, assets_dir, parent=None, reference_images=None):
+        super().__init__(parent)
+        self.assets_dir = assets_dir
+        # [(label, path)] image files already in Project Files, offered
+        # as reference images so users need not hunt for the file again.
+        self.reference_images = list(reference_images or [])
+        self.worker = None
+        self.setWindowTitle("Generate Video with PixVerse")
+        self.setMinimumWidth(560)
+        self._build_ui()
+        self._restore_settings()
+        self._on_backend_changed()
+        self._update_estimate()
+
+    # -- UI ------------------------------------------------------------
+    def _logo_pixmap(self):
+        # Official PixVerse logo (pixverse.ai/en/brand, free to download
+        # and use), embedded as base64 PNG rendered from the official
+        # SVG so the dialog stays a single self-contained module:
+        # white wordmark on dark themes, dark wordmark on light themes.
+        dark_theme = self.palette().window().color().lightness() < 128
+        encoded = _LOGO_LIGHT_B64 if dark_theme else _LOGO_BLACK_B64
+        pixmap = QPixmap()
+        pixmap.loadFromData(base64.b64decode(encoded), "PNG")
+        return pixmap
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+
+        # Brand header: this dialog is PixVerse-specific by design --
+        # through the PixVerse CLI it also reaches the third-party
+        # models PixVerse hosts (Seedance, Kling, Veo, Wan), so one
+        # provider dialog covers the model range.
+        header = QHBoxLayout()
+        pixmap = self._logo_pixmap()
+        if not pixmap.isNull():
+            logo_label = QLabel()
+            logo_label.setPixmap(pixmap.scaledToHeight(
+                36, Qt.SmoothTransformation))
+            logo_label.setToolTip("PixVerse")
+            header.addWidget(logo_label)
+            self.setWindowIcon(QIcon(pixmap))
+        powered = QLabel(
+            "<b>Powered by PixVerse</b><br>"
+            "Generate video with PixVerse models, including Seedance, "
+            "Kling, Veo and Wan hosted by PixVerse.")
+        powered.setWordWrap(True)
+        header.addWidget(powered, 1)
+        layout.addLayout(header)
+
+        layout.addWidget(QLabel("Prompt"))
+        self.prompt_edit = QPlainTextEdit()
+        self.prompt_edit.setPlaceholderText(
+            "Describe the shot: subject, action, camera, lighting...")
+        self.prompt_edit.setFixedHeight(90)
+        layout.addWidget(self.prompt_edit)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Model"))
+        self.model_combo = QComboBox()
+        self.model_combo.addItems([
+            "v7", "v6", "pixverse-c1",
+            "seedance-2.0-standard", "seedance-2.0-fast",
+            "seedance-2.0-mini", "seedance-2.5",
+            "kling-o3-pro", "kling-3.0-pro", "kling-4.0",
+            "veo-3.1-fast", "veo-3.1-lite", "veo-3.1-standard",
+            "wan-3.0"])
+        row.addWidget(self.model_combo)
+        row.addWidget(QLabel("Duration (s)"))
+        self.duration_spin = QSpinBox()
+        self.duration_spin.setRange(3, 60)
+        self.duration_spin.setValue(5)
+        row.addWidget(self.duration_spin)
+        row.addWidget(QLabel("Aspect"))
+        self.aspect_combo = QComboBox()
+        self.aspect_combo.addItems(["16:9", "9:16", "1:1", "4:3", "3:4"])
+        row.addWidget(self.aspect_combo)
+        row.addWidget(QLabel("Quality"))
+        self.quality_combo = QComboBox()
+        self.quality_combo.addItems(["540p", "720p", "1080p"])
+        self.quality_combo.setCurrentText("720p")
+        row.addWidget(self.quality_combo)
+        layout.addLayout(row)
+
+        if self.reference_images:
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Project image"))
+            self.reference_combo = QComboBox()
+            self.reference_combo.addItem("None (text-to-video)", "")
+            for label, path in self.reference_images:
+                self.reference_combo.addItem(label, path)
+            self.reference_combo.currentIndexChanged.connect(
+                self._on_reference_picked)
+            row.addWidget(self.reference_combo, 1)
+            layout.addLayout(row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Reference image (optional)"))
+        self.reference_edit = QLineEdit()
+        self.reference_edit.setPlaceholderText(
+            "Leave empty for text-to-video")
+        row.addWidget(self.reference_edit)
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_reference)
+        row.addWidget(browse)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        self.audio_check = QCheckBox("Generate audio")
+        row.addWidget(self.audio_check)
+        row.addWidget(QLabel("Backend"))
+        self.backend_combo = QComboBox()
+        # CLI is the recommended real backend: it spends the account's
+        # normal Web/CPP credits and exposes third-party models. The
+        # developer API uses a separate credit pool and PixVerse's own
+        # models only. Mock stays the default so opening the dialog can
+        # never spend credits by accident.
+        self.backend_combo.addItems([
+            "Mock (no network / no credits)",
+            "PixVerse CLI (account credits)",
+            "Developer API key (separate API credits)"])
+        self.backend_combo.currentTextChanged.connect(
+            self._on_backend_changed)
+        row.addWidget(self.backend_combo)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("CLI path"))
+        self.cli_path_edit = QLineEdit()
+        self.cli_path_edit.setPlaceholderText(
+            "pixverse  (npm i -g pixverse, then: pixverse auth login)")
+        self.cli_path_edit.setEnabled(False)
+        self.cli_path_edit.textChanged.connect(self._check_cli)
+        row.addWidget(self.cli_path_edit)
+        layout.addLayout(row)
+
+        self.cli_hint_label = QLabel()
+        self.cli_hint_label.setWordWrap(True)
+        self.cli_hint_label.setVisible(False)
+        layout.addWidget(self.cli_hint_label)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("API key"))
+        self.api_key_edit = QLineEdit()
+        self.api_key_edit.setEchoMode(QLineEdit.Password)
+        self.api_key_edit.setPlaceholderText(
+            "platform.pixverse.ai (API credits are separate from Web/CPP)")
+        self.api_key_edit.setEnabled(False)
+        row.addWidget(self.api_key_edit)
+        layout.addLayout(row)
+
+        self.estimate_label = QLabel()
+        layout.addWidget(self.estimate_label)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        layout.addWidget(self.progress_bar)
+        self.status_label = QLabel("Ready.")
+        layout.addWidget(self.status_label)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self._on_cancel)
+        row.addWidget(self.cancel_button)
+        self.generate_button = QPushButton("Generate")
+        self.generate_button.clicked.connect(self._on_generate)
+        row.addWidget(self.generate_button)
+        close_button = QPushButton("Close")
+        close_button.clicked.connect(self.reject)
+        row.addWidget(close_button)
+        layout.addLayout(row)
+
+        for widget in (self.model_combo, self.aspect_combo,
+                       self.quality_combo):
+            widget.currentTextChanged.connect(self._update_estimate)
+        self.duration_spin.valueChanged.connect(self._update_estimate)
+
+    # -- helpers ---------------------------------------------------------
+    def _request(self):
+        return GenerationRequest(
+            prompt=self.prompt_edit.toPlainText().strip(),
+            model=self.model_combo.currentText(),
+            duration=self.duration_spin.value(),
+            aspect_ratio=self.aspect_combo.currentText(),
+            quality=self.quality_combo.currentText(),
+            reference_image=self.reference_edit.text().strip(),
+            generate_audio=self.audio_check.isChecked())
+
+    def _backend(self):
+        text = self.backend_combo.currentText()
+        if text.startswith("PixVerse CLI"):
+            return "cli"
+        if text.startswith("Developer API"):
+            return "api"
+        return "mock"
+
+    def _update_estimate(self, *_args):
+        backend = self._backend()
+        if backend == "mock":
+            self.estimate_label.setText("Mock mode: no credits are spent.")
+        elif backend == "cli":
+            # Exact per-model prices live in the PixVerse account; the
+            # dialog cannot know them offline, so do not invent a number.
+            self.estimate_label.setText(
+                "Spends your PixVerse account (Web/CPP) credits. "
+                "Exact cost depends on model/quality/duration; "
+                "check with `pixverse account info`.")
+        else:
+            credits = estimate_credits(self._request())
+            self.estimate_label.setText(
+                "Estimated cost: %d API credits (estimate only; "
+                "PixVerse decides actual billing)" % credits)
+
+    def _on_backend_changed(self, *_args):
+        backend = self._backend()
+        self.cli_path_edit.setEnabled(backend == "cli")
+        self.api_key_edit.setEnabled(backend == "api")
+        self._check_cli()
+        self._update_estimate()
+
+    def _on_reference_picked(self, _index):
+        path = self.reference_combo.currentData() or ""
+        self.reference_edit.setText(path)
+
+    def _cli_program(self):
+        return self.cli_path_edit.text().strip() or "pixverse"
+
+    def _check_cli(self, *_args):
+        # Existence check only (no process spawn): if the CLI is not
+        # installed, say exactly how to get it and block Generate so
+        # the failure is guidance, not a cryptic subprocess error.
+        if self._backend() != "cli":
+            self.cli_hint_label.setVisible(False)
+            self.generate_button.setEnabled(True)
+            return
+        program = self._cli_program()
+        found = shutil.which(program) or (
+            program if os.path.isfile(program)
+            and os.access(program, os.X_OK) else None)
+        if found:
+            self.cli_hint_label.setText(
+                "PixVerse CLI found. If generation reports an auth "
+                "error, run: pixverse auth login")
+            self.generate_button.setEnabled(True)
+        else:
+            self.cli_hint_label.setText(
+                "PixVerse CLI not found (%s). Install it with "
+                "`npm install -g pixverse`, then sign in with "
+                "`pixverse auth login`, or enter the full path above."
+                % program)
+            self.generate_button.setEnabled(False)
+        self.cli_hint_label.setVisible(True)
+
+    def _settings(self):
+        return QSettings("OpenShot", "PixVerseGenerate")
+
+    def _restore_settings(self):
+        settings = self._settings()
+        backend = settings.value("backend", "", type=str)
+        for index in range(self.backend_combo.count()):
+            if self.backend_combo.itemText(index).startswith(backend) \
+                    and backend:
+                self.backend_combo.setCurrentIndex(index)
+                break
+        for combo, key in ((self.model_combo, "model"),
+                           (self.aspect_combo, "aspect_ratio"),
+                           (self.quality_combo, "quality")):
+            value = settings.value(key, "", type=str)
+            if value and combo.findText(value) >= 0:
+                combo.setCurrentText(value)
+        self.duration_spin.setValue(
+            settings.value("duration", 5, type=int))
+        self.audio_check.setChecked(
+            settings.value("generate_audio", False, type=bool))
+        self.cli_path_edit.setText(
+            settings.value("cli_path", "", type=str))
+
+    def _save_settings(self):
+        settings = self._settings()
+        settings.setValue("backend", self.backend_combo.currentText())
+        settings.setValue("model", self.model_combo.currentText())
+        settings.setValue("aspect_ratio", self.aspect_combo.currentText())
+        settings.setValue("quality", self.quality_combo.currentText())
+        settings.setValue("duration", self.duration_spin.value())
+        settings.setValue("generate_audio", self.audio_check.isChecked())
+        settings.setValue("cli_path", self.cli_path_edit.text().strip())
+        settings.sync()
+
+    def _browse_reference(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Reference image", "",
+            "Images (*.png *.jpg *.jpeg *.webp)")
+        if path:
+            self.reference_edit.setText(path)
+
+    # -- generation ------------------------------------------------------
+    def _on_generate(self):
+        self._save_settings()
+        request = self._request()
+        if not request.prompt:
+            QMessageBox.warning(self, "Prompt required",
+                                "Enter a prompt first.")
+            return
+        if request.reference_image and not os.path.isfile(
+                request.reference_image):
+            QMessageBox.warning(self, "Reference image",
+                                "Reference image file not found.")
+            return
+        backend = self._backend()
+        if backend == "cli":
+            answer = QMessageBox.question(
+                self, "Confirm generation",
+                "Generate %ds at %s with %s via the PixVerse CLI?\n"
+                "This spends your PixVerse account (Web/CPP) credits."
+                % (request.duration, request.quality, request.model))
+            if answer != QMessageBox.Yes:
+                return
+            client = CliPixVerseClient(
+                self.cli_path_edit.text().strip() or "pixverse")
+        elif backend == "api":
+            if not self.api_key_edit.text().strip():
+                QMessageBox.warning(self, "API key required",
+                                    "Enter a PixVerse API key, or use "
+                                    "mock mode.")
+                return
+            answer = QMessageBox.question(
+                self, "Confirm generation",
+                "Generate %ds at %s for an estimated %d API credits?\n"
+                "API credits are separate from Web/CPP credits."
+                % (request.duration, request.quality,
+                   estimate_credits(request)))
+            if answer != QMessageBox.Yes:
+                return
+            client = PixVerseClient(self.api_key_edit.text().strip())
+        else:
+            client = MockPixVerseClient(
+                os.path.join(self.assets_dir, ".pixverse-mock"))
+
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dest_path = os.path.join(
+            self.assets_dir, "pixverse-%s-%s.mp4" % (request.model, stamp))
+        self.worker = _GenerateWorker(client, request, dest_path, self)
+        self.worker.progress_changed.connect(self._on_progress)
+        self.worker.finished_ok.connect(self._on_finished)
+        self.worker.failed.connect(self._on_failed)
+        self.generate_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.worker.start()
+
+    def _on_progress(self, percent, message):
+        self.progress_bar.setValue(percent)
+        self.status_label.setText(message)
+
+    def _on_finished(self, path):
+        self.generate_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.status_label.setText("Imported: %s" % os.path.basename(path))
+        self.media_generated.emit(path)
+
+    def _on_failed(self, message):
+        self.generate_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.status_label.setText("Failed: %s" % message)
+
+    def _on_cancel(self):
+        if self.worker:
+            self.worker.cancel()
+
+
+# Official PixVerse horizontal logo, rendered from the brand-page SVG
+# (pixverse.ai/en/brand): light = white wordmark for dark themes,
+# black = dark wordmark for light themes. Unmodified artwork.
+_LOGO_LIGHT_B64 = (
+    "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"
+)
+_LOGO_BLACK_B64 = (
+    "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"
+    "Ho/H45nK/H8x7t+eW/uwkwAAAABJRU5ErkJggg=="
+)
