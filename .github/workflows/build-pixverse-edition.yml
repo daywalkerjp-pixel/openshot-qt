@@ -1,0 +1,183 @@
+name: Build PixVerse Edition (unofficial fork)
+
+# Builds beginner-friendly all-in-one packages for Windows / macOS / Linux
+# by applying two community changes to the official OpenShot release
+# binaries (openshot-qt is Python, so no recompilation is needed):
+#   1. PixVerse Generate add-on (this branch, Powered by PixVerse)
+#   2. Animated Title system-font paths (animated-title-font-paths branch,
+#      upstream PR #6311) for Japanese/CJK 3D titles with Blender 5.0+
+#
+# Run manually from the Actions tab. Optionally pass a release tag
+# (e.g. v4.3.0-pixverse.1) to publish the three packages as a GitHub
+# Release on this fork. Packages are unsigned: Windows SmartScreen and
+# macOS Gatekeeper will warn; the release notes must say so.
+
+on:
+  workflow_dispatch:
+    inputs:
+      openshot_version:
+        description: "Official OpenShot version to base on"
+        default: "4.3.0"
+        required: true
+      release_tag:
+        description: "If set, publish a GitHub Release with this tag"
+        default: ""
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.openshot_version }}
+  FONT_BRANCH: animated-title-font-paths
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FONT_BRANCH }}
+          path: font-branch
+      - name: Download official AppImage
+        run: |
+          curl -fL -o OpenShot.AppImage "https://github.com/OpenShot/openshot-qt/releases/download/v${VERSION}/OpenShot-v${VERSION}-x86_64.AppImage"
+          chmod +x OpenShot.AppImage
+          ./OpenShot.AppImage --appimage-extract >/dev/null
+          mv squashfs-root AppDir
+      - name: Apply PixVerse Edition changes
+        run: |
+          python3 .github/scripts/apply_pixverse_edition.py \
+            --root AppDir/usr/bin --pixverse-src src --font-src font-branch/src
+          cp .github/scripts/FORK-NOTICE.txt AppDir/FORK-NOTICE.txt
+          sed -i 's/^Name=.*/Name=OpenShot (PixVerse Edition)/' AppDir/org.openshot.OpenShot.desktop
+          find AppDir -name __pycache__ -type d -prune -exec rm -rf {} + || true
+          chmod -R a+rX AppDir
+      - name: Build AppImage
+        run: |
+          curl -fL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --no-appstream \
+            AppDir "OpenShot-${VERSION}-PixVerse-Edition-x86_64.AppImage"
+          sha256sum "OpenShot-${VERSION}-PixVerse-Edition-x86_64.AppImage" > "OpenShot-${VERSION}-PixVerse-Edition-x86_64.AppImage.sha256sum"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: |
+            OpenShot-*-PixVerse-Edition-x86_64.AppImage
+            OpenShot-*-PixVerse-Edition-x86_64.AppImage.sha256sum
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FONT_BRANCH }}
+          path: font-branch
+      - name: Download and portable-install official build
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/OpenShot/openshot-qt/releases/download/v$env:VERSION/OpenShot-v$env:VERSION-x86_64.exe" -OutFile installer.exe
+          $dir = "$PWD\OpenShot-PixVerse-Edition"
+          Start-Process -FilePath .\installer.exe -Wait -ArgumentList @(
+            '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',
+            '/portable=1','/currentuser','/noicons',"/DIR=$dir")
+          if (-not (Test-Path "$dir\openshot-qt.exe")) { throw "portable install failed" }
+      - name: Apply PixVerse Edition changes
+        shell: pwsh
+        run: |
+          $main = Get-ChildItem -Path OpenShot-PixVerse-Edition -Recurse -Filter main_window.py |
+            Where-Object { $_.Directory.Name -eq 'windows' } | Select-Object -First 1
+          if (-not $main) { throw "windows/main_window.py not found in portable install" }
+          $root = $main.Directory.Parent.FullName
+          Write-Host "Source root: $root"
+          python .github/scripts/apply_pixverse_edition.py --root $root --pixverse-src src --font-src font-branch/src
+          Copy-Item .github/scripts/FORK-NOTICE.txt OpenShot-PixVerse-Edition/FORK-NOTICE.txt
+          Get-ChildItem -Path OpenShot-PixVerse-Edition -Recurse -Directory -Filter __pycache__ |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Zip portable package
+        shell: pwsh
+        run: |
+          $zip = "OpenShot-$env:VERSION-PixVerse-Edition-windows-x64-portable.zip"
+          Compress-Archive -Path OpenShot-PixVerse-Edition -DestinationPath $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  " + $zip |
+            Out-File "$zip.sha256sum" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: |
+            OpenShot-*-PixVerse-Edition-windows-x64-portable.zip
+            OpenShot-*-PixVerse-Edition-windows-x64-portable.zip.sha256sum
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FONT_BRANCH }}
+          path: font-branch
+      - name: Download official DMG and copy the app
+        run: |
+          curl -fL -o OpenShot.dmg "https://github.com/OpenShot/openshot-qt/releases/download/v${VERSION}/OpenShot-v${VERSION}-x86_64.dmg"
+          hdiutil attach OpenShot.dmg -nobrowse -mountpoint /tmp/openshot-dmg
+          cp -R "/tmp/openshot-dmg/OpenShot Video Editor.app" "OpenShot (PixVerse Edition).app" \
+            || cp -R /tmp/openshot-dmg/*.app "OpenShot (PixVerse Edition).app"
+          hdiutil detach /tmp/openshot-dmg
+          chmod -R u+w "OpenShot (PixVerse Edition).app"
+      - name: Apply PixVerse Edition changes
+        run: |
+          ROOT=$(find "OpenShot (PixVerse Edition).app" -path "*/windows/main_window.py" | head -1 | xargs dirname | xargs dirname)
+          echo "Source root: $ROOT"
+          test -n "$ROOT"
+          python3 .github/scripts/apply_pixverse_edition.py \
+            --root "$ROOT" --pixverse-src src --font-src font-branch/src
+          cp .github/scripts/FORK-NOTICE.txt "OpenShot (PixVerse Edition).app/Contents/FORK-NOTICE.txt"
+          find "OpenShot (PixVerse Edition).app" -name __pycache__ -type d -prune -exec rm -rf {} + || true
+          # Ad-hoc re-sign so the modified bundle launches on Apple Silicon
+          # via Rosetta; users still need right-click > Open once
+          # (unsigned, not notarized).
+          codesign --force --deep --sign - "OpenShot (PixVerse Edition).app" || true
+      - name: Zip app package
+        run: |
+          ZIP="OpenShot-${VERSION}-PixVerse-Edition-macos-x64.zip"
+          ditto -c -k --keepParent "OpenShot (PixVerse Edition).app" "$ZIP"
+          shasum -a 256 "$ZIP" > "$ZIP.sha256sum"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: |
+            OpenShot-*-PixVerse-Edition-macos-x64.zip
+            OpenShot-*-PixVerse-Edition-macos-x64.zip.sha256sum
+
+  release:
+    if: ${{ inputs.release_tag != '' }}
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          cat > notes.md <<'EOF'
+          Unofficial fork build of OpenShot ${{ inputs.openshot_version }} with:
+          - PixVerse Generate add-on (Generate > Generate with PixVerse..., Ctrl+Shift+G; Powered by PixVerse). One-time setup: install Node.js 22.12+, then `npm install -g pixverse` and `pixverse auth login`. Generation spends your PixVerse account credits.
+          - Animated Title system-font paths, so Japanese/CJK fonts can be selected for 3D titles (Blender 5.0+ required). Upstream PR #6311.
+
+          Not affiliated with or endorsed by OpenShot Studios or PixVerse.
+          Packages are unsigned: on Windows choose "More info > Run anyway" if SmartScreen warns; on macOS right-click the app and choose Open the first time. Linux: chmod +x the AppImage, then run it.
+          Source: this repository (pixverse-generate-prototype and animated-title-font-paths branches), GPLv3 or later.
+
+          Disclaimer / 免責事項: Unofficial fork, provided "AS IS" without warranty of any kind. The author is not liable for any damages arising from use, including data loss or PixVerse credit consumption. Generation runs on your own PixVerse account under PixVerse's terms, and may stop working if PixVerse changes its CLI or service. 本ソフトウェアは非公式フォークであり無保証です。使用により生じた損害について作者は責任を負いません。生成はご自身のPixVerseアカウントとクレジットで実行されます。
+          EOF
+          gh release create "${{ inputs.release_tag }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "OpenShot ${{ inputs.openshot_version }} PixVerse Edition (unofficial fork)" \
+            --notes-file notes.md
