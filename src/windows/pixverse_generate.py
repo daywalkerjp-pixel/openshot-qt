@@ -155,6 +155,22 @@ class _CapabilitiesWorker(QThread):
 # `pixverse capabilities --json` replaces this at dialog open.
 MODEL_CONSTRAINTS = {'pixverse-v7': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-480draft': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'v6': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'pixverse-c1': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'seedance-2.5': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-flash': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-480draft': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.0-standard': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-fast': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-mini': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'minimax-h3': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['768p', '1440p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'minimax-h3-max': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '768p', '1080p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'flux-3.0': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 'quality': ['720p', '1080p'], 'aspect': ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'wan-3.0': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'happywan': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'gemini-omni-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10], 'quality': ['720p'], 'aspect': ['16:9', '9:16']}, 'kling-4.5-preview': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16']}, 'kling-4.0': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16', '3:4', '4:3', '1:1', '21:9']}, 'kling-o3-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine-1.5': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '9:16', '3:4', '3:2', '2:3']}, 'veo-3.1-lite': {'duration': [4, 6, 8], 'quality': ['720p', '1080p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-standard': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-fast': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}}
 
+class _BalanceWorker(QThread):
+    done = pyqtSignal(object, object, object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client = client
+
+    def run(self):
+        try:
+            total, daily, bonus = self.client.fetch_balance()
+            self.done.emit(total, daily, bonus)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class _RefList(QListWidget):
     """Thumbnail list accepting image files dropped from Explorer/Finder."""
     files_dropped = pyqtSignal(list)
@@ -249,6 +265,16 @@ class PixVerseGenerateDialog(QDialog):
             "Describe the shot: subject, action, camera, lighting...")
         self.prompt_edit.setFixedHeight(90)
         layout.addWidget(self.prompt_edit)
+        row = QHBoxLayout()
+        self.history_combo = QComboBox()
+        self.history_combo.addItem("Prompt history...", "")
+        self.history_combo.currentIndexChanged.connect(
+            self._on_history_picked)
+        row.addWidget(self.history_combo, 1)
+        copy_btn = QPushButton("Copy prompt")
+        copy_btn.clicked.connect(self._copy_prompt)
+        row.addWidget(copy_btn)
+        layout.addLayout(row)
 
         row = QHBoxLayout()
         row.addWidget(QLabel("Model"))
@@ -381,6 +407,17 @@ class PixVerseGenerateDialog(QDialog):
             "platform.pixverse.ai (API credits are separate from Web/CPP)")
         self.api_key_edit.setEnabled(False)
         row.addWidget(self.api_key_edit)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        self.balance_label = QLabel("Credits: -")
+        row.addWidget(self.balance_label, 1)
+        refresh = QPushButton("Refresh balance")
+        refresh.clicked.connect(self._refresh_balance)
+        row.addWidget(refresh)
+        open_folder = QPushButton("Open output folder")
+        open_folder.clicked.connect(self._open_output_folder)
+        row.addWidget(open_folder)
         layout.addLayout(row)
 
         self.estimate_label = QLabel()
@@ -659,6 +696,10 @@ class PixVerseGenerateDialog(QDialog):
         self.cli_path_edit.setText(
             settings.value("cli_path", "", type=str))
         self._apply_model_constraints(self.model_combo.currentText())
+        history = settings.value("prompt_history", [], type=list) or []
+        for text in history[:20]:
+            label = " ".join(str(text).split())[:80]
+            self.history_combo.addItem(label, str(text))
 
     def _save_settings(self):
         settings = self._settings()
@@ -669,7 +710,68 @@ class PixVerseGenerateDialog(QDialog):
         settings.setValue("duration", self.duration_spin.value())
         settings.setValue("generate_audio", self.audio_check.isChecked())
         settings.setValue("cli_path", self.cli_path_edit.text().strip())
+        prompt = self.prompt_edit.toPlainText().strip()
+        if prompt:
+            history = settings.value(
+                "prompt_history", [], type=list) or []
+            history = [prompt] + [h for h in history if h != prompt]
+            settings.setValue("prompt_history", history[:20])
         settings.sync()
+
+    def _on_history_picked(self, _index):
+        text = self.history_combo.currentData() or ""
+        if text:
+            self.prompt_edit.setPlainText(text)
+            self.history_combo.setCurrentIndex(0)
+
+    def _copy_prompt(self):
+        try:
+            from qt_api import QApplication
+        except Exception:
+            try:
+                from PySide6.QtWidgets import QApplication
+            except ImportError:
+                from PyQt5.QtWidgets import QApplication
+        QApplication.clipboard().setText(
+            self.prompt_edit.toPlainText())
+
+    def _refresh_balance(self):
+        if self._backend() != "cli":
+            self.balance_label.setText(
+                "Credits: switch backend to PixVerse CLI")
+            return
+        self.balance_label.setText("Credits: checking...")
+        worker = _BalanceWorker(
+            CliPixVerseClient(self._cli_program()), self)
+        worker.done.connect(self._on_balance)
+        worker.failed.connect(
+            lambda msg: self.balance_label.setText(
+                "Credits: unavailable (%s)" % msg[:80]))
+        self._balance_worker = worker
+        worker.start()
+
+    def _on_balance(self, total, daily, bonus):
+        if total is None:
+            self.balance_label.setText("Credits: unknown")
+            return
+        text = "Credits: {:,}".format(int(total))
+        if daily is not None or bonus is not None:
+            text += " (daily {:,} + bonus {:,})".format(
+                int(daily or 0), int(bonus or 0))
+        self.balance_label.setText(text)
+
+    def _open_output_folder(self):
+        os.makedirs(self.assets_dir, exist_ok=True)
+        try:
+            from qt_api import QDesktopServices, QUrl
+        except Exception:
+            try:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+            except ImportError:
+                from PyQt5.QtCore import QUrl
+                from PyQt5.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.assets_dir))
 
     def _browse_reference(self):
         paths, _filter = QFileDialog.getOpenFileNames(

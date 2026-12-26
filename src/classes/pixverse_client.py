@@ -279,6 +279,27 @@ class CliPixVerseClient:
         self.cli_path = cli_path or "pixverse"
         self.timeout = timeout
 
+    def fetch_balance(self):
+        """Return (total, daily, bonus) credits or raise."""
+        payload = self._run_json(["account", "info", "--json"])
+        def find(obj, keys):
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    if k in keys and isinstance(v, (int, float)):
+                        return v
+                for v in obj.values():
+                    r = find(v, keys)
+                    if r is not None:
+                        return r
+            return None
+        total = find(payload, ("total", "balance", "credits",
+                               "credit_balance", "remaining"))
+        daily = find(payload, ("daily", "daily_credits"))
+        bonus = find(payload, ("bonus", "bonus_credits"))
+        if total is None and daily is not None:
+            total = (daily or 0) + (bonus or 0)
+        return total, daily, bonus
+
     def fetch_video_capabilities(self):
         """Return (model_ids, constraints) from `capabilities --json`.
 
