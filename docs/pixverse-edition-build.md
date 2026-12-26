@@ -1,4 +1,4 @@
-# PixVerse Edition all-in-one packages (unofficial fork)
+# PixVerse Edition all-in-one packages (unofficial derivative)
 
 Beginner-friendly builds of OpenShot with two community changes baked in,
 so users do not need to patch anything by hand:
@@ -33,7 +33,7 @@ needs updating.
 
 ## Running a build
 
-Actions tab > "Build PixVerse Edition (unofficial fork)" > Run workflow.
+Actions tab > "Build PixVerse Edition (unofficial derivative)" > Run workflow.
 Set `openshot_version` (default 4.3.0). Leave `release_tag` empty to get
 the three packages as workflow artifacts only, or set it (for example
 `v4.3.0-pixverse.1`) to publish them as a GitHub Release on this fork.
@@ -47,7 +47,7 @@ the three packages as workflow artifacts only, or set it (for example
   through Rosetta, same as official OpenShot.
 - The Windows package is a portable zip: unzip anywhere and run
   `openshot-qt.exe`. No installer, no admin rights.
-- This is an unofficial fork, not affiliated with or endorsed by
+- This is an unofficial derivative, not affiliated with or endorsed by
   OpenShot Studios or PixVerse. The in-dialog PixVerse logo is the
   official file from https://pixverse.ai/en/brand, unmodified.
 - License: GPLv3 or later, same as OpenShot. Corresponding source is

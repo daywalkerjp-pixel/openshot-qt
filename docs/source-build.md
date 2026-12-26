@@ -54,4 +54,4 @@ pixverse auth login
 
 パッケージは未署名です。SHA-256チェックサムでファイルの同一性は確認できますが、実行環境の安全性の最終判断は利用者ご自身で行ってください。
 
-This is an unofficial fork, not affiliated with or endorsed by OpenShot Studios or PixVerse. Provided "AS IS" under GPLv3 or later, without warranty of any kind. The author is not liable for any damages arising from use, including data loss or credit consumption. Generation runs on your own PixVerse account and credits, under PixVerse's terms.
+This is an unofficial derivative, not affiliated with or endorsed by OpenShot Studios or PixVerse. Provided "AS IS" under GPLv3 or later, without warranty of any kind. The author is not liable for any damages arising from use, including data loss or credit consumption. Generation runs on your own PixVerse account and credits, under PixVerse's terms.

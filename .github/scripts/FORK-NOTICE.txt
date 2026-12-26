@@ -1,4 +1,4 @@
-OpenShot 4.3.0 - unofficial fork build (PixVerse Edition)
+OpenShot 4.3.0 - unofficial derivative build (PixVerse Edition)
 ==========================================================
 
 This AppImage is the official OpenShot 4.3.0 Linux build with two
