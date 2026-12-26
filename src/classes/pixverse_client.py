@@ -275,6 +275,49 @@ class CliPixVerseClient:
         self.cli_path = cli_path or "pixverse"
         self.timeout = timeout
 
+    def fetch_video_capabilities(self):
+        """Return (model_ids, constraints) from `capabilities --json`.
+
+        The CLI bundles the official capability registry, so the model
+        list and per-model duration/quality/aspect choices stay current
+        when PixVerse adds or removes models -- no dialog update needed.
+        Raises RuntimeError if the CLI or the registry is unavailable.
+        """
+        payload = self._run_json(["capabilities", "--json"])
+        try:
+            video = (payload["capability_domains"]["create"]
+                     ["modes"]["video"])
+            model_ids = list(video["model_ids"])
+            params = video["model_parameters"]
+            constraints = {}
+            for model in model_ids:
+                quality = params["quality"][model]
+                if "enum" in quality:
+                    qualities = list(quality["enum"])
+                else:
+                    # Model ID fixes the quality (e.g. Kling *-pro);
+                    # the registry states it in the description.
+                    import re
+                    match = re.search(
+                        r"(\d+p)", quality.get("description", ""))
+                    qualities = [match.group(1)] if match else ["720p"]
+                aspect = params["aspect_ratio"][model]
+                aspects = (list(aspect["enum"]) if "enum" in aspect
+                           else ["16:9", "9:16", "1:1"])
+                constraints[model] = {
+                    "duration": list(
+                        params["duration"][model]["enum"]),
+                    "quality": qualities,
+                    "aspect": aspects,
+                }
+        except (KeyError, TypeError) as exc:
+            raise RuntimeError(
+                "Unexpected capabilities format from PixVerse CLI: %s"
+                % exc)
+        if not model_ids:
+            raise RuntimeError("PixVerse CLI reported no video models")
+        return model_ids, constraints
+
     # -- subprocess plumbing -------------------------------------------
     def _run_json(self, args, stdin_text=None):
         import subprocess

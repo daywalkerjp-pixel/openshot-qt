@@ -110,6 +110,32 @@ class _GenerateWorker(QThread):
 # pixverse-v7-480draft follow pixverse-v7). Invalid combinations are
 # rejected by the CLI before billing, but the dialog should not offer
 # them in the first place.
+
+class _CapabilitiesWorker(QThread):
+    """Fetch the live model list from the CLI off the UI thread."""
+    done = pyqtSignal(object, object)   # (model_ids, constraints)
+    failed = pyqtSignal(str)
+
+    def __init__(self, cli_path, parent=None):
+        super().__init__(parent)
+        self.cli_path = cli_path
+
+    def run(self):
+        try:
+            from classes.pixverse_client import CliPixVerseClient
+        except ImportError:  # direct module use in tests
+            from pixverse_client import CliPixVerseClient
+        try:
+            client = CliPixVerseClient(self.cli_path, timeout=30)
+            model_ids, constraints = client.fetch_video_capabilities()
+            self.done.emit(model_ids, constraints)
+        except Exception as exc:  # fallback list stays in place
+            self.failed.emit(str(exc))
+
+
+# Built-in fallback, used only until/unless the CLI capability
+# registry is fetched (see _CapabilitiesWorker). The live list from
+# `pixverse capabilities --json` replaces this at dialog open.
 MODEL_CONSTRAINTS = {'pixverse-v7': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-480draft': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'v6': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'pixverse-c1': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'seedance-2.5': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-flash': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-480draft': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.0-standard': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-fast': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-mini': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'minimax-h3': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['768p', '1440p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'minimax-h3-max': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '768p', '1080p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'flux-3.0': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 'quality': ['720p', '1080p'], 'aspect': ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'wan-3.0': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'happywan': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'gemini-omni-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10], 'quality': ['720p'], 'aspect': ['16:9', '9:16']}, 'kling-4.5-preview': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16']}, 'kling-4.0': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16', '3:4', '4:3', '1:1', '21:9']}, 'kling-o3-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine-1.5': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '9:16', '3:4', '3:2', '2:3']}, 'veo-3.1-lite': {'duration': [4, 6, 8], 'quality': ['720p', '1080p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-standard': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-fast': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}}
 
 class PixVerseGenerateDialog(QDialog):
@@ -122,12 +148,15 @@ class PixVerseGenerateDialog(QDialog):
         # as reference images so users need not hunt for the file again.
         self.reference_images = list(reference_images or [])
         self.worker = None
+        self._constraints = dict(MODEL_CONSTRAINTS)
+        self._caps_worker = None
         self.setWindowTitle("Generate Video with PixVerse")
         self.setMinimumWidth(560)
         self._build_ui()
         self._restore_settings()
         self._on_backend_changed()
         self._update_estimate()
+        self._refresh_capabilities()
 
     # -- UI ------------------------------------------------------------
     def _logo_pixmap(self):
@@ -383,7 +412,7 @@ class PixVerseGenerateDialog(QDialog):
 
 
     def _apply_model_constraints(self, model):
-        spec = MODEL_CONSTRAINTS.get(model)
+        spec = self._constraints.get(model)
         if not spec:
             return
         durations = spec["duration"]
@@ -404,6 +433,35 @@ class PixVerseGenerateDialog(QDialog):
             elif preferred in values:
                 combo.setCurrentText(preferred)
             combo.blockSignals(False)
+
+
+    # -- live model list -------------------------------------------------
+    def _refresh_capabilities(self):
+        """Replace the built-in model list with the CLI registry's.
+
+        Runs in the background; on any failure the built-in fallback
+        list stays. This keeps third-party model additions/removals
+        and constraint changes from breaking generation.
+        """
+        cli_path = self.cli_path_edit.text().strip() or "pixverse"
+        self._caps_worker = _CapabilitiesWorker(cli_path, self)
+        self._caps_worker.done.connect(self._on_capabilities)
+        self._caps_worker.start()
+
+    def _on_capabilities(self, model_ids, constraints):
+        current = self.model_combo.currentText()
+        self._constraints = constraints
+        self.model_combo.blockSignals(True)
+        self.model_combo.clear()
+        self.model_combo.addItems(model_ids)
+        if current in model_ids:
+            self.model_combo.setCurrentText(current)
+        self.model_combo.blockSignals(False)
+        self._apply_model_constraints(self.model_combo.currentText())
+        self._update_estimate()
+        self.status_label.setText(
+            "Ready. Model list updated from PixVerse CLI "
+            "(%d models)." % len(model_ids))
 
     def _restore_settings(self):
         settings = self._settings()
@@ -462,7 +520,7 @@ class PixVerseGenerateDialog(QDialog):
             return
         # Snap duration to the model's allowed values (e.g. Veo
         # only allows 4/6/8s) before spending anything.
-        durations = MODEL_CONSTRAINTS.get(
+        durations = self._constraints.get(
             request.model, {}).get("duration") or []
         if durations and request.duration not in durations:
             request.duration = min(
