@@ -474,18 +474,6 @@ class PixVerseGenerateDialog(QDialog):
         return "mock"
 
     def _update_estimate(self, *_args):
-        paths = self._reference_paths()
-        if len(paths) >= 2:
-            request.reference_image = self._make_reference_board(paths)
-            request.prompt = (
-                "The reference image is a labeled board: panels "
-                + ", ".join("@image%d" % (i + 1)
-                            for i in range(len(paths)))
-                + " left to right, top to bottom. Use each panel "
-                "only for the role the prompt assigns to its "
-                "@image number. Do not render the board, labels, "
-                "or panel borders in the output.\n\n"
-                + request.prompt)
         backend = self._backend()
         if backend == "mock":
             self.estimate_label.setText("Mock mode: no credits are spent.")
@@ -776,7 +764,8 @@ class PixVerseGenerateDialog(QDialog):
     def _browse_reference(self):
         paths, _filter = QFileDialog.getOpenFileNames(
             self, "Reference images", "",
-            "Images (*.png *.jpg *.jpeg *.webp)")
+            "Images (*.png *.jpg *.jpeg *.webp)",
+            options=QFileDialog.DontUseNativeDialog)
         if paths:
             self._add_references(paths)
 
@@ -808,6 +797,18 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Reference image",
                                 "Reference image file not found.")
             return
+        paths = self._reference_paths()
+        if len(paths) >= 2:
+            request.reference_image = self._make_reference_board(paths)
+            request.prompt = (
+                "The reference image is a labeled board: panels "
+                + ", ".join("@image%d" % (i + 1)
+                            for i in range(len(paths)))
+                + " left to right, top to bottom. Use each panel "
+                "only for the role the prompt assigns to its "
+                "@image number. Do not render the board, labels, "
+                "or panel borders in the output.\n\n"
+                + request.prompt)
         backend = self._backend()
         if backend == "cli":
             answer = QMessageBox.question(
