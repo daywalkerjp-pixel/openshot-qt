@@ -267,6 +267,9 @@ class PixVerseGenerateDialog(QDialog):
         header.addWidget(powered, 1)
         layout.addLayout(header)
 
+        _step = QLabel("<b>1  Choose method</b>")
+        _step.setStyleSheet("margin-top:8px;")
+        layout.addWidget(_step)
         row = QHBoxLayout()
         row.addWidget(QLabel("Method"))
         self.mode_combo = QComboBox()
@@ -317,6 +320,9 @@ class PixVerseGenerateDialog(QDialog):
             setattr(self, attr + "_widget", widget)
             layout.addWidget(widget)
 
+        _step = QLabel("<b>2  Describe the shot</b>")
+        _step.setStyleSheet("margin-top:8px;")
+        layout.addWidget(_step)
         layout.addWidget(QLabel("Prompt"))
         self.prompt_edit = QPlainTextEdit()
         self.prompt_edit.setPlaceholderText(
@@ -344,6 +350,9 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.camera_combo, 1)
         layout.addLayout(row)
 
+        _step = QLabel("<b>3  Model and settings</b>")
+        _step.setStyleSheet("margin-top:8px;")
+        layout.addWidget(_step)
         row = QHBoxLayout()
         self.model_filter = QLineEdit()
         self.model_filter.setPlaceholderText("Filter models...")
@@ -489,6 +498,9 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.api_key_edit)
         layout.addLayout(row)
 
+        _step = QLabel("<b>4  Check credits and generate</b>")
+        _step.setStyleSheet("margin-top:8px;")
+        layout.addWidget(_step)
         row = QHBoxLayout()
         self.balance_label = QLabel("Credits: -")
         row.addWidget(self.balance_label, 1)
