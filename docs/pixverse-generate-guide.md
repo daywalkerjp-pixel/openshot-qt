@@ -73,7 +73,7 @@ Files with a thumbnail.
 - **seedance-2.0-fast** — fast, good motion, our verified default
   for drafts (measured: 5 s / 720p = 135 account credits).
 - **seedance-2.0-standard / 2.5** — higher quality, slower/pricier.
-- **v7** — PixVerse's flagship; strong for longer takes and
+- **pixverse-v7** — PixVerse's flagship; strong for longer takes and
   dialogue-style shots. Note V7's own pricing differs from
   third-party models.
 - **kling-3.0-pro / kling-o3-pro / kling-4.0** — strong character
@@ -242,7 +242,7 @@ pixverse auth login
 - **seedance-2.0-fast** — 高速で動きが良い。下書きの既定として
   実測済み（5秒・720p＝135クレジット）。
 - **seedance-2.0-standard / 2.5** — 高品質寄り、遅く高コスト。
-- **v7** — PixVerseの旗艦。長尺や会話劇寄りのショットに強い。
+- **pixverse-v7** — PixVerseの旗艦。長尺や会話劇寄りのショットに強い。
   価格体系はサードパーティーモデルと別。
 - **kling-3.0-pro / kling-o3-pro / kling-4.0** — 人物の動きと
   物理表現に強い。

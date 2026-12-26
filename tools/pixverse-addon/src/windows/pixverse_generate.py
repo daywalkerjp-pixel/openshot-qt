@@ -95,7 +95,7 @@ class _GenerateWorker(QThread):
                 self.progress_changed.emit(
                     max(5, result.progress),
                     "Generating... %d%%" % result.progress)
-                time.sleep(0.5)
+                time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
             self.progress_changed.emit(96, "Downloading...")
             os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
             self.client.download(result, self.dest_path)
@@ -104,6 +104,13 @@ class _GenerateWorker(QThread):
         except Exception as exc:  # surfaced in the dialog, never swallowed
             self.failed.emit(str(exc))
 
+
+# Per-model constraints from the PixVerse CLI capabilities registry
+# (pixverse capabilities --json, CLI 1.5.1; pixverse-v7-flash and
+# pixverse-v7-480draft follow pixverse-v7). Invalid combinations are
+# rejected by the CLI before billing, but the dialog should not offer
+# them in the first place.
+MODEL_CONSTRAINTS = {'pixverse-v7': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-480draft': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'v6': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'pixverse-c1': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'seedance-2.5': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-flash': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-480draft': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.0-standard': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-fast': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-mini': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'minimax-h3': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['768p', '1440p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'minimax-h3-max': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '768p', '1080p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'flux-3.0': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 'quality': ['720p', '1080p'], 'aspect': ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'wan-3.0': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'happywan': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'gemini-omni-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10], 'quality': ['720p'], 'aspect': ['16:9', '9:16']}, 'kling-4.5-preview': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16']}, 'kling-4.0': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16', '3:4', '4:3', '1:1', '21:9']}, 'kling-o3-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine-1.5': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '9:16', '3:4', '3:2', '2:3']}, 'veo-3.1-lite': {'duration': [4, 6, 8], 'quality': ['720p', '1080p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-standard': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-fast': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}}
 
 class PixVerseGenerateDialog(QDialog):
     media_generated = pyqtSignal(str)
@@ -169,12 +176,16 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(QLabel("Model"))
         self.model_combo = QComboBox()
         self.model_combo.addItems([
-            "v7", "v6", "pixverse-c1",
-            "seedance-2.0-standard", "seedance-2.0-fast",
-            "seedance-2.0-mini", "seedance-2.5",
-            "kling-o3-pro", "kling-3.0-pro", "kling-4.0",
-            "veo-3.1-fast", "veo-3.1-lite", "veo-3.1-standard",
-            "wan-3.0"])
+            "pixverse-v7", "pixverse-v7-flash", "pixverse-v7-480draft",
+            "v6", "pixverse-c1", "seedance-2.5",
+            "seedance-2.5-flash", "seedance-2.5-480draft", "seedance-2.0-standard",
+            "seedance-2.0-fast", "seedance-2.0-mini", "minimax-h3",
+            "minimax-h3-max", "flux-3.0", "wan-3.0",
+            "happywan", "gemini-omni-flash", "kling-4.5-preview",
+            "kling-4.0", "kling-o3-pro", "kling-o3-standard",
+            "kling-o3-4k", "kling-3.0-pro", "kling-3.0-standard",
+            "kling-3.0-4k", "grok-imagine-1.5", "grok-imagine",
+            "veo-3.1-lite", "veo-3.1-standard", "veo-3.1-fast"])
         row.addWidget(self.model_combo)
         row.addWidget(QLabel("Duration (s)"))
         self.duration_spin = QSpinBox()
@@ -191,6 +202,9 @@ class PixVerseGenerateDialog(QDialog):
         self.quality_combo.setCurrentText("720p")
         row.addWidget(self.quality_combo)
         layout.addLayout(row)
+        self.model_combo.currentTextChanged.connect(
+            self._apply_model_constraints)
+        self._apply_model_constraints(self.model_combo.currentText())
 
         if self.reference_images:
             row = QHBoxLayout()
@@ -367,6 +381,30 @@ class PixVerseGenerateDialog(QDialog):
     def _settings(self):
         return QSettings("OpenShot", "PixVerseGenerate")
 
+
+    def _apply_model_constraints(self, model):
+        spec = MODEL_CONSTRAINTS.get(model)
+        if not spec:
+            return
+        durations = spec["duration"]
+        self.duration_spin.setRange(min(durations), max(durations))
+        if self.duration_spin.value() not in durations:
+            nearest = min(durations,
+                          key=lambda d: abs(d - self.duration_spin.value()))
+            self.duration_spin.setValue(nearest)
+        for combo, values, preferred in (
+                (self.aspect_combo, spec["aspect"], "16:9"),
+                (self.quality_combo, spec["quality"], "720p")):
+            current = combo.currentText()
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(values)
+            if current in values:
+                combo.setCurrentText(current)
+            elif preferred in values:
+                combo.setCurrentText(preferred)
+            combo.blockSignals(False)
+
     def _restore_settings(self):
         settings = self._settings()
         backend = settings.value("backend", "", type=str)
@@ -387,6 +425,7 @@ class PixVerseGenerateDialog(QDialog):
             settings.value("generate_audio", False, type=bool))
         self.cli_path_edit.setText(
             settings.value("cli_path", "", type=str))
+        self._apply_model_constraints(self.model_combo.currentText())
 
     def _save_settings(self):
         settings = self._settings()
@@ -414,6 +453,21 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
             return
+        if (request.model == "grok-imagine-1.5"
+                and not request.reference_image):
+            QMessageBox.warning(
+                self, "Reference image required",
+                "Grok Imagine 1.5 is image-to-video only; "
+                "choose a reference image.")
+            return
+        # Snap duration to the model's allowed values (e.g. Veo
+        # only allows 4/6/8s) before spending anything.
+        durations = MODEL_CONSTRAINTS.get(
+            request.model, {}).get("duration") or []
+        if durations and request.duration not in durations:
+            request.duration = min(
+                durations, key=lambda d: abs(d - request.duration))
+            self.duration_spin.setValue(request.duration)
         if request.reference_image and not os.path.isfile(
                 request.reference_image):
             QMessageBox.warning(self, "Reference image",
