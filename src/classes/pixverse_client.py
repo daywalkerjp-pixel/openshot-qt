@@ -276,7 +276,7 @@ class CliPixVerseClient:
         self.timeout = timeout
 
     # -- subprocess plumbing -------------------------------------------
-    def _run_json(self, args):
+    def _run_json(self, args, stdin_text=None):
         import subprocess
         # The host app may run packaged (AppImage/bundle) with its own
         # library paths exported; inheriting them breaks the external
@@ -294,11 +294,24 @@ class CliPixVerseClient:
             import shutil
             resolved = shutil.which(self.cli_path) or self.cli_path
             if resolved.lower().endswith((".cmd", ".bat")):
-                command = [os.environ.get("COMSPEC", "cmd.exe"),
-                           "/c", resolved] + args
+                # Prefer running the CLI's JS entry with node directly:
+                # cmd.exe /c mangles quoted arguments containing spaces
+                # or non-ASCII text (observed on Japanese Windows: the
+                # CLI exited 0 with no output at all).
+                entry = os.path.join(
+                    os.path.dirname(resolved), "node_modules",
+                    "pixverse", "dist", "index.js")
+                node = shutil.which("node")
+                if node and os.path.isfile(entry):
+                    command = [node, entry] + args
+                else:
+                    command = [os.environ.get("COMSPEC", "cmd.exe"),
+                               "/c", resolved] + args
         try:
             proc = subprocess.run(
                 command, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
+                input=stdin_text,
                 timeout=self.timeout, env=env)
         except FileNotFoundError:
             raise RuntimeError(
@@ -330,8 +343,10 @@ class CliPixVerseClient:
             raise RuntimeError("PixVerse CLI failed (exit %d): %s%s"
                                % (proc.returncode, detail[:500], hint))
         if payload is None:
-            raise RuntimeError("PixVerse CLI returned no JSON: %s"
-                               % stdout[:500])
+            raise RuntimeError(
+                "PixVerse CLI returned no JSON (exit %d): %s"
+                % (proc.returncode,
+                   (stdout or (proc.stderr or "").strip())[:500]))
         return payload
 
     @staticmethod
@@ -355,8 +370,10 @@ class CliPixVerseClient:
 
     # -- interface ------------------------------------------------------
     def submit(self, req):
+        # Prompt goes through stdin ("--prompt -"): argument quoting
+        # through cmd.exe on Windows corrupts spaces/non-ASCII text.
         args = ["create", "video",
-                "--prompt", req.prompt,
+                "--prompt", "-",
                 "-m", {"v7": "pixverse-v7"}.get(req.model, req.model),
                 "-d", str(int(req.duration)),
                 "-q", req.quality,
@@ -365,7 +382,7 @@ class CliPixVerseClient:
                 "--no-wait", "--json"]
         if req.reference_image:
             args += ["--image", req.reference_image]
-        payload = self._run_json(args)
+        payload = self._run_json(args, stdin_text=req.prompt)
         video_id = self._find(payload, ("video_id", "task_id", "id"))
         if video_id is None:
             raise RuntimeError("PixVerse CLI submit returned no task id: %s"
