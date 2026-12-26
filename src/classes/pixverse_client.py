@@ -56,7 +56,7 @@ class GenerationResult:
 _RATE_PER_SECOND = {
     ("v6", "360p"): 6, ("v6", "540p"): 8, ("v6", "720p"): 12, ("v6", "1080p"): 24,
     ("c1", "360p"): 6, ("c1", "540p"): 8, ("c1", "720p"): 12, ("c1", "1080p"): 24,
-    ("v7", "480p"): 8, ("v7", "720p"): 12, ("v7", "1080p"): 24, ("v7", "2k"): 36,
+    ("pixverse-v7", "480p"): 8, ("pixverse-v7", "720p"): 12, ("pixverse-v7", "1080p"): 24, ("pixverse-v7", "2k"): 36,
 }
 
 
@@ -357,7 +357,7 @@ class CliPixVerseClient:
     def submit(self, req):
         args = ["create", "video",
                 "--prompt", req.prompt,
-                "-m", req.model,
+                "-m", {"v7": "pixverse-v7"}.get(req.model, req.model),
                 "-d", str(int(req.duration)),
                 "-q", req.quality,
                 "--aspect-ratio", req.aspect_ratio,

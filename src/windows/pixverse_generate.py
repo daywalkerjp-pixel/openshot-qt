@@ -169,7 +169,8 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(QLabel("Model"))
         self.model_combo = QComboBox()
         self.model_combo.addItems([
-            "v7", "v6", "pixverse-c1",
+            "pixverse-v7", "pixverse-v7-flash",
+            "pixverse-v7-480draft", "v6", "pixverse-c1",
             "seedance-2.0-standard", "seedance-2.0-fast",
             "seedance-2.0-mini", "seedance-2.5",
             "kling-o3-pro", "kling-3.0-pro", "kling-4.0",
