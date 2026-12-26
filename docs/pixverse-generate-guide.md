@@ -22,6 +22,9 @@ Seedance, Kling, Veo and Wan. One account, one credit balance.
 ## 2. Setup (one time)
 
 Requirements: a PixVerse account with credits, and Node.js 22.12+.
+Install Node.js with the official installer (.msi on Windows, .pkg on
+macOS) from https://nodejs.org/en/download — the `fnm` commands at the
+top of that page are optional and not required.
 
 ```
 npm install -g pixverse
@@ -189,6 +192,9 @@ PixVerse経由のため、独自モデル（V7、V6、C1）に加えて
 ## 2. 初期設定（1回だけ）
 
 必要なもの：クレジットのあるPixVerseアカウント、Node.js 22.12以上。
+Node.jsは https://nodejs.org/ja/download 下部の公式インストーラー
+（Windowsは .msi、Macは .pkg）で入れてください。ページ上部の
+`fnm` コマンド例は任意で、実行不要です。
 
 ```
 npm install -g pixverse

@@ -11,7 +11,12 @@ PixVerse account.
 
 ## Setup (one time)
 
-1. Install the official PixVerse CLI (Node.js 22.12+ required):
+1. Install Node.js 22.12+ (LTS) with the official installer from
+   https://nodejs.org/en/download — on Windows use the
+   "Windows Installer (.msi)" button, on macOS the ".pkg" button
+   near the bottom of the page. The `fnm` / `winget` commands shown
+   at the top of that page are an optional developer alternative;
+   you do not need to run them. Then install the official PixVerse CLI:
 
    ```
    npm install -g pixverse
@@ -95,7 +100,11 @@ PixVerse独自モデル（V7、V6、C1）に加え、PixVerseがホストする
 
 ## 初期設定（1回だけ）
 
-1. 公式PixVerse CLIをインストール（Node.js 22.12以上が必要）:
+1. Node.js 22.12以上（LTS）を公式インストーラーで入れる:
+   https://nodejs.org/ja/download の下の方にある緑のボタン
+   （Windowsは「Windows インストーラー (.msi)」、Macは「.pkg」）を
+   使ってください。ページ上部の `fnm` / `winget` コマンド例は
+   開発者向けの別方式で、実行不要です。そのうえで公式PixVerse CLIをインストール:
 
    ```
    npm install -g pixverse
