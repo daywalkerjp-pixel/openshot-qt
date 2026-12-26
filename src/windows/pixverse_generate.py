@@ -113,7 +113,7 @@ class _GenerateWorker(QThread):
 
 class _CapabilitiesWorker(QThread):
     """Fetch the live model list from the CLI off the UI thread."""
-    done = pyqtSignal(object, object)   # (model_ids, constraints)
+    done = pyqtSignal(object, object, object)  # (ids, constraints, cli_version)
     failed = pyqtSignal(str)
 
     def __init__(self, cli_path, parent=None):
@@ -127,8 +127,9 @@ class _CapabilitiesWorker(QThread):
             from pixverse_client import CliPixVerseClient
         try:
             client = CliPixVerseClient(self.cli_path, timeout=30)
-            model_ids, constraints = client.fetch_video_capabilities()
-            self.done.emit(model_ids, constraints)
+            model_ids, constraints, version = (
+                client.fetch_video_capabilities())
+            self.done.emit(model_ids, constraints, version)
         except Exception as exc:  # fallback list stays in place
             self.failed.emit(str(exc))
 
@@ -448,7 +449,7 @@ class PixVerseGenerateDialog(QDialog):
         self._caps_worker.done.connect(self._on_capabilities)
         self._caps_worker.start()
 
-    def _on_capabilities(self, model_ids, constraints):
+    def _on_capabilities(self, model_ids, constraints, cli_version=""):
         current = self.model_combo.currentText()
         self._constraints = constraints
         self.model_combo.blockSignals(True)
@@ -460,8 +461,10 @@ class PixVerseGenerateDialog(QDialog):
         self._apply_model_constraints(self.model_combo.currentText())
         self._update_estimate()
         self.status_label.setText(
-            "Ready. Model list updated from PixVerse CLI "
-            "(%d models)." % len(model_ids))
+            "Ready. Model list updated from PixVerse CLI%s "
+            "(%d models)." % (
+                (" " + cli_version) if cli_version else "",
+                len(model_ids)))
 
     def _restore_settings(self):
         settings = self._settings()

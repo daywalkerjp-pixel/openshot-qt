@@ -316,7 +316,8 @@ class CliPixVerseClient:
                 % exc)
         if not model_ids:
             raise RuntimeError("PixVerse CLI reported no video models")
-        return model_ids, constraints
+        cli_version = (payload.get("cli") or {}).get("version", "")
+        return model_ids, constraints, cli_version
 
     # -- subprocess plumbing -------------------------------------------
     def _run_json(self, args, stdin_text=None):
