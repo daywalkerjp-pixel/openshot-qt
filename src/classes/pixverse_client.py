@@ -39,6 +39,10 @@ class GenerationRequest:
     quality: str = "720p"
     reference_image: str = ""    # local path, optional (image-to-video)
     generate_audio: bool = False
+    seed: int = 0                # 0 = unset
+    count: int = 1
+    multi_shot: bool = True
+    off_peak: bool = False
 
 
 @dataclass
@@ -432,6 +436,14 @@ class CliPixVerseClient:
                 "--no-wait", "--json"]
         if req.reference_image:
             args += ["--image", req.reference_image]
+        if getattr(req, "seed", 0):
+            args += ["--seed", str(int(req.seed))]
+        if getattr(req, "count", 1) and int(req.count) > 1:
+            args += ["--count", str(int(req.count))]
+        args.append("--multi-shot" if getattr(req, "multi_shot", True)
+                    else "--no-multi-shot")
+        if getattr(req, "off_peak", False):
+            args.append("--off-peak")
         payload = self._run_json(args, stdin_text=req.prompt)
         video_id = self._find(payload, ("video_id", "task_id", "id"))
         if video_id is None:

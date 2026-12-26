@@ -63,6 +63,22 @@ except ImportError:  # standalone prototype/demo
                                          estimate_credits)
 
 
+try:
+    from qt_api import (QAbstractItemView, QColor, QFont, QImage,
+                        QListWidget, QListWidgetItem, QPainter, QSize)
+except Exception:
+    try:
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QColor, QFont, QImage, QPainter
+        from PySide6.QtWidgets import (QAbstractItemView, QListWidget,
+                                       QListWidgetItem)
+    except ImportError:
+        from PyQt5.QtCore import QSize
+        from PyQt5.QtGui import QColor, QFont, QImage, QPainter
+        from PyQt5.QtWidgets import (QAbstractItemView, QListWidget,
+                                     QListWidgetItem)
+
+
 class _GenerateWorker(QThread):
     progress_changed = pyqtSignal(int, str)
     finished_ok = pyqtSignal(str)     # downloaded file path
@@ -138,6 +154,38 @@ class _CapabilitiesWorker(QThread):
 # registry is fetched (see _CapabilitiesWorker). The live list from
 # `pixverse capabilities --json` replaces this at dialog open.
 MODEL_CONSTRAINTS = {'pixverse-v7': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'pixverse-v7-480draft': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60], 'quality': ['480p', '720p', '1080p', '1440p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3', 'auto']}, 'v6': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'pixverse-c1': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['360p', '540p', '720p', '1080p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '3:2', '2:3']}, 'seedance-2.5': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-flash': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.5-480draft': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'seedance-2.0-standard': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p', '2160p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-fast': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'seedance-2.0-mini': {'duration': [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']}, 'minimax-h3': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['768p', '1440p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'minimax-h3-max': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '768p', '1080p'], 'aspect': ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'auto']}, 'flux-3.0': {'duration': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 'quality': ['720p', '1080p'], 'aspect': ['auto', '21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'wan-3.0': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'happywan': {'duration': [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '720p', '1080p'], 'aspect': ['auto', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']}, 'gemini-omni-flash': {'duration': [3, 4, 5, 6, 7, 8, 9, 10], 'quality': ['720p'], 'aspect': ['16:9', '9:16']}, 'kling-4.5-preview': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], 'quality': ['480p', '1080p'], 'aspect': ['16:9', '21:9', '4:3', '1:1', '3:4', '9:16']}, 'kling-4.0': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16', '3:4', '4:3', '1:1', '21:9']}, 'kling-o3-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-o3-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-pro': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-standard': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['720p'], 'aspect': ['16:9', '9:16', '1:1']}, 'kling-3.0-4k': {'duration': [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['2160p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine-1.5': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p', '1080p'], 'aspect': ['16:9', '9:16', '1:1']}, 'grok-imagine': {'duration': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'quality': ['480p', '720p'], 'aspect': ['16:9', '4:3', '1:1', '9:16', '3:4', '3:2', '2:3']}, 'veo-3.1-lite': {'duration': [4, 6, 8], 'quality': ['720p', '1080p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-standard': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}, 'veo-3.1-fast': {'duration': [4, 6, 8], 'quality': ['720p', '1080p', '2160p'], 'aspect': ['16:9', '9:16']}}
+
+class _RefList(QListWidget):
+    """Thumbnail list accepting image files dropped from Explorer/Finder."""
+    files_dropped = pyqtSignal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+        self.setViewMode(QListWidget.IconMode)
+        self.setIconSize(QSize(96, 96))
+        self.setResizeMode(QListWidget.Adjust)
+        self.setMovement(QListWidget.Static)
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.setFixedHeight(132)
+        self.setToolTip("Drop image files here. Order matters: "
+                        "first = @image1, second = @image2, ...")
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [u.toLocalFile() for u in event.mimeData().urls()
+                 if u.toLocalFile()]
+        if paths:
+            self.files_dropped.emit(paths)
+            event.acceptProposedAction()
+
 
 class PixVerseGenerateDialog(QDialog):
     media_generated = pyqtSignal(str)
@@ -236,28 +284,43 @@ class PixVerseGenerateDialog(QDialog):
             self._apply_model_constraints)
         self._apply_model_constraints(self.model_combo.currentText())
 
+        layout.addWidget(QLabel(
+            "Reference images (optional, multiple OK - thumbnails "
+            "below; drag and drop files here)"))
+        self.reference_list = _RefList()
+        self.reference_list.files_dropped.connect(self._add_references)
+        layout.addWidget(self.reference_list)
+        self.reference_hint = QLabel(
+            "No reference: text-to-video. One image: sent as-is. "
+            "Two or more: combined into one labeled board "
+            "(@image1, @image2, ... left to right) because the "
+            "PixVerse CLI takes a single --image.")
+        self.reference_hint.setWordWrap(True)
+        layout.addWidget(self.reference_hint)
+        row = QHBoxLayout()
         if self.reference_images:
-            row = QHBoxLayout()
-            row.addWidget(QLabel("Project image"))
             self.reference_combo = QComboBox()
-            self.reference_combo.addItem("None (text-to-video)", "")
+            self.reference_combo.addItem("Add from Project Files...", "")
             for label, path in self.reference_images:
                 self.reference_combo.addItem(label, path)
             self.reference_combo.currentIndexChanged.connect(
                 self._on_reference_picked)
             row.addWidget(self.reference_combo, 1)
-            layout.addLayout(row)
-
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Reference image (optional)"))
-        self.reference_edit = QLineEdit()
-        self.reference_edit.setPlaceholderText(
-            "Leave empty for text-to-video")
-        row.addWidget(self.reference_edit)
-        browse = QPushButton("Browse...")
+        browse = QPushButton("Add images...")
         browse.clicked.connect(self._browse_reference)
         row.addWidget(browse)
+        remove = QPushButton("Remove selected")
+        remove.clicked.connect(self._remove_references)
+        row.addWidget(remove)
+        clear = QPushButton("Clear")
+        clear.clicked.connect(lambda: self.reference_list.clear())
+        row.addWidget(clear)
         layout.addLayout(row)
+        # Kept for compatibility with older code paths; the list above
+        # is the source of truth.
+        self.reference_edit = QLineEdit()
+        self.reference_edit.setVisible(False)
+        layout.addWidget(self.reference_edit)
 
         row = QHBoxLayout()
         self.audio_check = QCheckBox("Generate audio")
@@ -276,6 +339,23 @@ class PixVerseGenerateDialog(QDialog):
         self.backend_combo.currentTextChanged.connect(
             self._on_backend_changed)
         row.addWidget(self.backend_combo)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        self.multi_shot_check = QCheckBox("Multi-shot")
+        self.multi_shot_check.setChecked(True)
+        row.addWidget(self.multi_shot_check)
+        self.off_peak_check = QCheckBox("Off-peak pricing")
+        row.addWidget(self.off_peak_check)
+        row.addWidget(QLabel("Count"))
+        self.count_spin = QSpinBox()
+        self.count_spin.setRange(1, 4)
+        self.count_spin.setValue(1)
+        row.addWidget(self.count_spin)
+        row.addWidget(QLabel("Seed (0=random)"))
+        self.seed_spin = QSpinBox()
+        self.seed_spin.setRange(0, 2147483647)
+        row.addWidget(self.seed_spin)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -340,8 +420,13 @@ class PixVerseGenerateDialog(QDialog):
             duration=self.duration_spin.value(),
             aspect_ratio=self.aspect_combo.currentText(),
             quality=self.quality_combo.currentText(),
-            reference_image=self.reference_edit.text().strip(),
-            generate_audio=self.audio_check.isChecked())
+            reference_image=(self._reference_paths()[0]
+                             if self._reference_paths() else ""),
+            generate_audio=self.audio_check.isChecked(),
+            seed=self.seed_spin.value(),
+            count=self.count_spin.value(),
+            multi_shot=self.multi_shot_check.isChecked(),
+            off_peak=self.off_peak_check.isChecked())
 
     def _backend(self):
         text = self.backend_combo.currentText()
@@ -352,6 +437,18 @@ class PixVerseGenerateDialog(QDialog):
         return "mock"
 
     def _update_estimate(self, *_args):
+        paths = self._reference_paths()
+        if len(paths) >= 2:
+            request.reference_image = self._make_reference_board(paths)
+            request.prompt = (
+                "The reference image is a labeled board: panels "
+                + ", ".join("@image%d" % (i + 1)
+                            for i in range(len(paths)))
+                + " left to right, top to bottom. Use each panel "
+                "only for the role the prompt assigns to its "
+                "@image number. Do not render the board, labels, "
+                "or panel borders in the output.\n\n"
+                + request.prompt)
         backend = self._backend()
         if backend == "mock":
             self.estimate_label.setText("Mock mode: no credits are spent.")
@@ -377,7 +474,82 @@ class PixVerseGenerateDialog(QDialog):
 
     def _on_reference_picked(self, _index):
         path = self.reference_combo.currentData() or ""
-        self.reference_edit.setText(path)
+        if path:
+            self._add_references([path])
+            self.reference_combo.setCurrentIndex(0)
+
+    def _reference_paths(self):
+        return [self.reference_list.item(i).data(Qt.UserRole)
+                for i in range(self.reference_list.count())]
+
+    def _add_references(self, paths):
+        existing = set(self._reference_paths())
+        for path in paths:
+            if not path or path in existing:
+                continue
+            if os.path.splitext(path)[1].lower() not in (
+                    ".png", ".jpg", ".jpeg", ".webp"):
+                continue
+            item = QListWidgetItem(QIcon(path), "@image%d\n%s" % (
+                self.reference_list.count() + 1,
+                os.path.basename(path)))
+            item.setData(Qt.UserRole, path)
+            item.setToolTip(path)
+            self.reference_list.addItem(item)
+            existing.add(path)
+        self._renumber_references()
+
+    def _renumber_references(self):
+        for i in range(self.reference_list.count()):
+            item = self.reference_list.item(i)
+            item.setText("@image%d\n%s" % (
+                i + 1, os.path.basename(item.data(Qt.UserRole))))
+
+    def _remove_references(self):
+        for item in self.reference_list.selectedItems():
+            self.reference_list.takeItem(self.reference_list.row(item))
+        self._renumber_references()
+
+    def _make_reference_board(self, paths):
+        """Combine 2+ references into one labeled board image.
+
+        The PixVerse CLI accepts a single --image, so multiple
+        references are tiled left-to-right (wrapping to rows) with
+        @imageN labels matching the prompt numbering.
+        """
+        import math
+        cols = min(len(paths), 3)
+        rows = int(math.ceil(len(paths) / cols))
+        cell_w, cell_h, label_h = 640, 640, 56
+        board = QImage(cols * cell_w, rows * (cell_h + label_h),
+                       QImage.Format_RGB32)
+        board.fill(QColor(24, 24, 24))
+        painter = QPainter(board)
+        painter.setPen(QColor(255, 255, 255))
+        font = QFont()
+        font.setPixelSize(36)
+        font.setBold(True)
+        painter.setFont(font)
+        for i, path in enumerate(paths):
+            img = QImage(path)
+            x = (i % cols) * cell_w
+            y = (i // cols) * (cell_h + label_h)
+            if not img.isNull():
+                scaled = img.scaled(cell_w, cell_h,
+                                    Qt.KeepAspectRatio,
+                                    Qt.SmoothTransformation)
+                painter.drawImage(
+                    x + (cell_w - scaled.width()) // 2,
+                    y + (cell_h - scaled.height()) // 2, scaled)
+            painter.drawText(x + 16, y + cell_h + 42,
+                             "@image%d" % (i + 1))
+        painter.end()
+        os.makedirs(self.assets_dir, exist_ok=True)
+        out = os.path.join(
+            self.assets_dir,
+            "reference-board-%s.png" % time.strftime("%Y%m%d-%H%M%S"))
+        board.save(out, "PNG")
+        return out
 
     def _cli_program(self):
         return self.cli_path_edit.text().strip() or "pixverse"
@@ -500,11 +672,11 @@ class PixVerseGenerateDialog(QDialog):
         settings.sync()
 
     def _browse_reference(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Reference image", "",
+        paths, _filter = QFileDialog.getOpenFileNames(
+            self, "Reference images", "",
             "Images (*.png *.jpg *.jpeg *.webp)")
-        if path:
-            self.reference_edit.setText(path)
+        if paths:
+            self._add_references(paths)
 
     # -- generation ------------------------------------------------------
     def _on_generate(self):
