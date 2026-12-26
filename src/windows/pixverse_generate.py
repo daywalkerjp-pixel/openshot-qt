@@ -276,6 +276,7 @@ class PixVerseGenerateDialog(QDialog):
                 ("Reference (multi-image/video/audio)",
                  "reference"),
                 ("Edit source video", "edit"),
+            ("Image (text/image to image)", "image"),
                 ("Upscale to 2160p", "upscale")):
             self.mode_combo.addItem(label, mode)
         self.mode_combo.currentIndexChanged.connect(
@@ -321,6 +322,16 @@ class PixVerseGenerateDialog(QDialog):
         copy_btn = QPushButton("Copy prompt")
         copy_btn.clicked.connect(self._copy_prompt)
         row.addWidget(copy_btn)
+        layout.addLayout(row)
+
+        row = QHBoxLayout()
+        self.camera_combo = QComboBox()
+        for _label, _text in [('Camera move...', ''), ('Dolly In', 'slow dolly in toward the subject, background parallax shifting'), ('Dolly Out', 'slow dolly out revealing the surroundings'), ('Crash Zoom In', 'crash zoom in, punching into the subject'), ('360 Orbit', '360 orbit around the subject at constant distance'), ('Arc Left', 'arc left around the subject, keeping framing'), ('Bullet Time', 'bullet time: subject frozen, camera orbiting fast'), ('FPV Drone', 'FPV drone shot sweeping through the scene'), ('Whip Pan', 'whip pan to the next subject'), ('Dutch Angle', 'dutch angle, tilted horizon for tension'), ('Crane Up', 'crane up rising above the scene'), ('Handheld', 'handheld camera with natural micro-movement'), ('Static', 'locked-off static camera'), ('POV', 'first-person POV shot'), ('Tracking', 'tracking shot following the subject alongside'), ('Slow-mo Impact', 'slow motion impact moment, then ramp back to real time')]:
+            self.camera_combo.addItem(_label, _text)
+        self.camera_combo.currentIndexChanged.connect(
+            self._on_camera_picked)
+        row.addWidget(QLabel("Camera"))
+        row.addWidget(self.camera_combo, 1)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -426,6 +437,8 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.multi_shot_check)
         self.off_peak_check = QCheckBox("Off-peak pricing")
         row.addWidget(self.off_peak_check)
+        self.transparent_check = QCheckBox("Transparent bg (image)")
+        self.transparent_check.setToolTip("Image method only; supported models")
         self.relax_check = QCheckBox("Relax mode")
         self.relax_check.setToolTip(
             "Requires account entitlement")
@@ -537,6 +550,7 @@ class PixVerseGenerateDialog(QDialog):
             multi_shot=self.multi_shot_check.isChecked(),
             off_peak=self.off_peak_check.isChecked(),
             relax_mode=self.relax_check.isChecked(),
+            transparent_background=self.transparent_check.isChecked(),
             mode=self._mode(),
             reference_images=self._reference_paths(),
             source_video=self.source_video_edit.text().strip(),
@@ -863,6 +877,15 @@ class PixVerseGenerateDialog(QDialog):
         if text:
             self.prompt_edit.setPlainText(text)
             self.history_combo.setCurrentIndex(0)
+
+    def _on_camera_picked(self, index):
+        text = self.camera_combo.itemData(index)
+        if not text:
+            return
+        current = self.prompt_edit.toPlainText().strip()
+        self.prompt_edit.setPlainText(
+            (text + ". " + current) if current else text + ".")
+        self.camera_combo.setCurrentIndex(0)
 
     def _copy_prompt(self):
         try:

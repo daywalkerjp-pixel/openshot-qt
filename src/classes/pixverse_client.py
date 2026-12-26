@@ -511,11 +511,11 @@ class CliPixVerseClient:
             args += ["-d", str(int(req.duration)),
                      "--audio" if req.generate_audio
                      else "--no-audio"]
-        if mode in ("video", "reference"):
+        if mode in ("video", "reference", "image"):
             args += ["--aspect-ratio", req.aspect_ratio]
         if mode == "video" and images:
             args += ["--image", images[0]]
-        if mode in ("transition", "reference", "edit") and images:
+        if mode in ("transition", "reference", "edit", "image") and images:
             args += ["--images"] + images
         if mode == "edit" and req.source_video:
             args += ["--video", req.source_video]
@@ -524,7 +524,7 @@ class CliPixVerseClient:
                 args += ["--videos"] + list(req.reference_videos)
             if getattr(req, "reference_audios", None):
                 args += ["--audios"] + list(req.reference_audios)
-        if mode in ("video", "transition", "reference"):
+        if mode in ("video", "transition", "reference", "image"):
             if getattr(req, "seed", 0):
                 args += ["--seed", str(int(req.seed))]
             if getattr(req, "count", 1) and int(req.count) > 1:
@@ -533,9 +533,12 @@ class CliPixVerseClient:
             args.append("--multi-shot"
                         if getattr(req, "multi_shot", True)
                         else "--no-multi-shot")
-        if mode in ("video", "transition") and getattr(
+        if mode in ("video", "transition", "image") and getattr(
                 req, "relax_mode", False):
             args.append("--relax-mode")
+        if mode == "image" and getattr(
+                req, "transparent_background", False):
+            args += ["--background", "transparent"]
         args += ["--idempotency-key", uuid.uuid4().hex]
         if mode in ("video", "transition", "reference") and getattr(
                 req, "off_peak", False):
