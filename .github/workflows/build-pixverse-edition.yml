@@ -129,7 +129,7 @@ jobs:
           chmod -R u+w "OpenShot (PixVerse Edition).app"
       - name: Apply PixVerse Edition changes
         run: |
-          MAIN=$(find "OpenShot (PixVerse Edition).app" -path "*/windows/main_window.py" | head -1)
+          MAIN=$(find "OpenShot (PixVerse Edition).app" -path "*/windows/main_window.py" -print -quit)
           ROOT=$(dirname "$(dirname "$MAIN")")
           echo "Source root: $ROOT"
           test -n "$ROOT"
