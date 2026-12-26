@@ -208,6 +208,32 @@ def align_lyrics_to_srt(srt_text, lyrics_text):
             i, fmt(start).replace(".", ","), fmt(end).replace(".", ","), line))
     return "\n\n".join(out) + "\n", matched, len(lyrics)
 
+def mv_motion_md(srt_text, bpm=None, motif=""):
+    """Export the MV plan as Motion.md (shot order, timing, transitions).
+
+    Format inspired by OpenMotion's Motion.md: a Markdown design sheet
+    shared by video generation, typography overlay and jingle templates.
+    Technique reference only; no third-party template content is copied.
+    """
+    plan_text, prompts = mv_director_plan(srt_text, bpm=bpm, motif=motif)
+    lines = ["# Motion.md - MV plan", ""]
+    lines.append("- BPM: %s" % (("%.1f (measured)" % bpm) if bpm else "unverified; cut on lyric line heads"))
+    if motif:
+        lines.append("- Motif: %s" % motif)
+    lines += ["", "## Shots", ""]
+    for i, pr in enumerate(prompts, 1):
+        lines.append("### Shot %d" % i)
+        lines.append(pr)
+        lines.append("")
+    lines += ["## Typography", "",
+              "- Lyric lines enter on the beat grid (SRT cue heads).",
+              "- Decisive lines use glyph-zoom: start on part of a glyph, pull back to the full line.",
+              "- Keep faces and mouths unobstructed; pull back during instrumental gaps.",
+              "", "## Transitions", "",
+              "- Cut on bar heads; continue from the previous last frame.",
+              "- Studio jingle opener before shot 1 when a logo template is selected.", ""]
+    return "\n".join(lines)
+
 def mv_director_plan(srt_text, bpm=None, motif=""):
     """Build an MV section plan from SRT cues (template-based, offline).
 
