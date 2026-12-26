@@ -342,7 +342,34 @@ class CliPixVerseClient:
         if not model_ids:
             raise RuntimeError("PixVerse CLI reported no video models")
         cli_version = (payload.get("cli") or {}).get("version", "")
-        return model_ids, constraints, cli_version
+        # Defaults and cross-parameter rules also come from the
+        # registry, not from constants here.
+        defaults = {"model": video.get("default_model", ""),
+                    "duration": {}, "multi_shot": None}
+        for model in model_ids:
+            entry = params["duration"][model]
+            if "default" in entry:
+                defaults["duration"][model] = entry["default"]
+        multi = (video.get("parameters") or {}).get("multi_shot") or {}
+        if "default" in multi:
+            defaults["multi_shot"] = bool(multi["default"])
+        rules = []
+        for rule in video.get("rules") or []:
+            when = rule.get("when") or {}
+            image = (rule.get("parameters") or {}).get("image") or {}
+            if image.get("required") and when.get("model"):
+                rules.append({"image_required": when["model"]})
+        for model, model_rules in (video.get("model_rules")
+                                   or {}).items():
+            for rule in model_rules or []:
+                when = rule.get("when") or {}
+                dur = (rule.get("parameters") or {}).get(
+                    "duration") or {}
+                if when.get("quality") and dur.get("enum"):
+                    rules.append({
+                        "model": model, "quality": when["quality"],
+                        "durations": list(dur["enum"])})
+        return model_ids, constraints, cli_version, defaults, rules
 
     # -- subprocess plumbing -------------------------------------------
     def _run_json(self, args, stdin_text=None):

@@ -143,9 +143,10 @@ class _CapabilitiesWorker(QThread):
             from pixverse_client import CliPixVerseClient
         try:
             client = CliPixVerseClient(self.cli_path, timeout=30)
-            model_ids, constraints, version = (
-                client.fetch_video_capabilities())
-            self.done.emit(model_ids, constraints, version)
+            (model_ids, constraints, version, defaults,
+             rules) = client.fetch_video_capabilities()
+            self.done.emit(model_ids, constraints, version,
+                           defaults, rules)
         except Exception as exc:  # fallback list stays in place
             self.failed.emit(str(exc))
 
@@ -631,7 +632,19 @@ class PixVerseGenerateDialog(QDialog):
             elif preferred in values:
                 combo.setCurrentText(preferred)
             combo.blockSignals(False)
+        self._apply_rules(model)
 
+    def _apply_rules(self, model):
+        for rule in getattr(self, "_rules", []):
+            if (rule.get("model") == model
+                    and rule.get("quality")
+                    == self.quality_combo.currentText()
+                    and rule.get("durations")):
+                durations = rule["durations"]
+                self.duration_spin.setRange(
+                    min(durations), max(durations))
+                if self.duration_spin.value() not in durations:
+                    self.duration_spin.setValue(durations[0])
 
     # -- live model list -------------------------------------------------
     def _refresh_capabilities(self):
@@ -646,7 +659,10 @@ class PixVerseGenerateDialog(QDialog):
         self._caps_worker.done.connect(self._on_capabilities)
         self._caps_worker.start()
 
-    def _on_capabilities(self, model_ids, constraints, cli_version=""):
+    def _on_capabilities(self, model_ids, constraints,
+                         cli_version="", defaults=None, rules=None):
+        self._defaults = defaults or {}
+        self._rules = rules or []
         current = self.model_combo.currentText()
         self._constraints = constraints
         self.model_combo.blockSignals(True)
@@ -654,7 +670,13 @@ class PixVerseGenerateDialog(QDialog):
         self.model_combo.addItems(model_ids)
         if current in model_ids:
             self.model_combo.setCurrentText(current)
+        elif self._defaults.get("model") in model_ids:
+            self.model_combo.setCurrentText(
+                self._defaults["model"])
         self.model_combo.blockSignals(False)
+        if self._defaults.get("multi_shot") is not None:
+            self.multi_shot_check.setChecked(
+                self._defaults["multi_shot"])
         self._apply_model_constraints(self.model_combo.currentText())
         self._update_estimate()
         self.status_label.setText(
@@ -777,12 +799,14 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
             return
-        if (request.model == "grok-imagine-1.5"
+        image_required = [r.get("image_required") for r in
+                          getattr(self, "_rules", [])]
+        if (request.model in image_required
                 and not request.reference_image):
             QMessageBox.warning(
                 self, "Reference image required",
-                "Grok Imagine 1.5 is image-to-video only; "
-                "choose a reference image.")
+                "%s is image-to-video only; "
+                "choose a reference image." % request.model)
             return
         # Snap duration to the model's allowed values (e.g. Veo
         # only allows 4/6/8s) before spending anything.
