@@ -1,4 +1,4 @@
-name: Build PixVerse Edition (unofficial fork)
+name: Build PixVerse Edition (unofficial derivative)
 
 # Builds beginner-friendly all-in-one packages for Windows / macOS / Linux
 # by applying two community changes to the official OpenShot release
@@ -168,7 +168,14 @@ jobs:
         run: |
           ls -l dist
           cat > notes.md <<'EOF'
-          Unofficial fork build of OpenShot ${{ inputs.openshot_version }} with:
+          This is the latest release. / 最新版です。
+
+            Download / ダウンロード:
+            - Windows: OpenShot-*-PixVerse-Edition-windows-x64-portable.zip
+            - macOS: OpenShot-*-PixVerse-Edition-macos-x64.zip
+            - Linux: OpenShot-*-PixVerse-Edition-x86_64.AppImage
+
+            Unofficial derivative build of OpenShot ${{ inputs.openshot_version }} with:
           - PixVerse Generate add-on (Generate > Generate with PixVerse..., Ctrl+Shift+G; Powered by PixVerse). One-time setup: install Node.js 22.12+, then `npm install -g pixverse` and `pixverse auth login`. Generation spends your PixVerse account credits.
           - Animated Title system-font paths, so Japanese/CJK fonts can be selected for 3D titles (Blender 5.0+ required). Upstream PR #6311.
 
@@ -176,9 +183,9 @@ jobs:
           Packages are unsigned: on Windows choose "More info > Run anyway" if SmartScreen warns; on macOS right-click the app and choose Open the first time. Linux: chmod +x the AppImage, then run it.
           Source: this repository (pixverse-generate-prototype and animated-title-font-paths branches), GPLv3 or later.
 
-          Disclaimer / 免責事項: Unofficial fork, provided "AS IS" without warranty of any kind. The author is not liable for any damages arising from use, including data loss or PixVerse credit consumption. Generation runs on your own PixVerse account under PixVerse's terms, and may stop working if PixVerse changes its CLI or service. 本ソフトウェアは非公式フォークであり無保証です。使用により生じた損害について作者は責任を負いません。生成はご自身のPixVerseアカウントとクレジットで実行されます。
+          Disclaimer / 免責事項: Unofficial derivative, provided "AS IS" without warranty of any kind. The author is not liable for any damages arising from use, including data loss or PixVerse credit consumption. Generation runs on your own PixVerse account under PixVerse's terms, and may stop working if PixVerse changes its CLI or service. 本ソフトウェアは非公式派生版であり無保証です。使用により生じた損害について作者は責任を負いません。生成はご自身のPixVerseアカウントとクレジットで実行されます。
           EOF
           gh release create "${{ inputs.release_tag }}" dist/* \
             --repo "${{ github.repository }}" \
-            --title "OpenShot ${{ inputs.openshot_version }} PixVerse Edition (unofficial fork)" \
+            --title "OpenShot ${{ inputs.openshot_version }} PixVerse Edition ${{ inputs.release_tag }} (unofficial derivative)" \
             --notes-file notes.md
