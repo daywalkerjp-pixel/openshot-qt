@@ -80,7 +80,38 @@ except Exception:
 
 
 
-def srt_to_mv_prompt(text):
+def estimate_bpm(audio_path):
+    """Measure tempo with whatever is installed; None if unverifiable.
+
+    CHRISTMAS DIMENSION lesson: never guess BPM. If no estimator is
+    available, return None so the caller can say so instead of
+    writing an invented number into the prompt.
+    """
+    try:
+        import librosa
+        y, sr = librosa.load(audio_path, sr=None, mono=True)
+        tempo = librosa.beat.beat_track(y=y, sr=sr)[0]
+        bpm = float(tempo[0]) if hasattr(tempo, "__len__") else float(tempo)
+        return bpm if bpm > 0 else None
+    except Exception:
+        pass
+    aubio = shutil.which("aubio")
+    if aubio:
+        try:
+            import subprocess
+            out = subprocess.run(
+                [aubio, "tempo", audio_path], capture_output=True,
+                text=True, encoding="utf-8", errors="replace")
+            values = [float(tok) for tok in out.stdout.split()
+                      if tok.replace(".", "", 1).isdigit()]
+            if values:
+                return values[-1]
+        except Exception:
+            pass
+    return None
+
+
+def srt_to_mv_prompt(text, bpm=None):
     """Convert SRT cues into a timed lip-sync MV prompt.
 
     Keeps each cue's exact start/end so the reference audio and the
@@ -106,6 +137,9 @@ def srt_to_mv_prompt(text):
            "mouth movements match each timed lyric line exactly. "
            "Only the singer's mouth moves; keep the face large enough to read lip sync. "
            "Register the reference audio together with this prompt, both aligned to 0s at the first lyric line."]
+    if bpm:
+        out.append("Song tempo: %.1f BPM (measured). Keep lip sync and "
+                   "movement on this tempo; do not drift." % bpm)
     for start, end, line in cues:
         out.append(f"[{start:.2f}s-{end:.2f}s] Sing: \"{line}\"")
     return "\n".join(out)
@@ -234,7 +268,7 @@ class _BalanceWorker(QThread):
 
 class _TranscribeWorker(QThread):
     """Run a local Whisper CLI to turn audio into an .srt file."""
-    done = pyqtSignal(str)
+    done = pyqtSignal(str, str, object)  # srt_path, audio_path, bpm|None
     failed = pyqtSignal(str)
 
     def __init__(self, tool, audio_path, parent=None):
@@ -269,7 +303,8 @@ class _TranscribeWorker(QThread):
                 self.failed.emit(
                     "Transcription failed (%s).\n%s" % (self.tool_name, tail))
                 return
-            self.done.emit(srt_path)
+            self.done.emit(srt_path, self.audio_path,
+                           estimate_bpm(self.audio_path))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -1064,8 +1099,8 @@ class PixVerseGenerateDialog(QDialog):
             self.model_combo.currentText())
 
 
-    def _load_srt_text(self, text, source_label="SRT"):
-        prompt = srt_to_mv_prompt(text)
+    def _load_srt_text(self, text, source_label="SRT", bpm=None):
+        prompt = srt_to_mv_prompt(text, bpm=bpm)
         if prompt:
             self.prompt_edit.setPlainText(prompt)
             if not hasattr(self, "_queue"):
@@ -1112,13 +1147,22 @@ class PixVerseGenerateDialog(QDialog):
         self._transcribe_worker = worker
         worker.start()
 
-    def _on_transcribed(self, srt_path):
+    def _on_transcribed(self, srt_path, audio_path, bpm):
         try:
             text = open(srt_path, encoding="utf-8-sig").read()
         except Exception as exc:
             QMessageBox.warning(self, "Audio to SRT", str(exc))
             return
-        if not self._load_srt_text(text, "Audio SRT (%s)" % srt_path):
+        # Register the same audio as reference so prompt and audio
+        # are always submitted together, sharing the 0s origin.
+        if hasattr(self, "ref_audios_edit"):
+            self.ref_audios_edit.setText(audio_path)
+        label = "Audio SRT (%s)" % srt_path
+        if bpm:
+            label += ", %.1f BPM measured" % bpm
+        else:
+            label += ", BPM unverified (install librosa to measure)"
+        if not self._load_srt_text(text, label, bpm=bpm):
             QMessageBox.warning(
                 self, "Audio to SRT",
                 "Transcription produced no usable cues: %s" % srt_path)
