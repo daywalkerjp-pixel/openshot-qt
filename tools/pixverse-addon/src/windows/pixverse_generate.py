@@ -79,6 +79,61 @@ except Exception:
                                      QListWidgetItem)
 
 
+
+def srt_to_mv_prompt(text):
+    """Convert SRT cues into a timed lip-sync MV prompt.
+
+    Keeps each cue's exact start/end so the reference audio and the
+    prompt share the same 0-second origin (the CHRISTMAS DIMENSION
+    lesson: register both together, aligned to the first lyric line).
+    """
+    import re
+    cues = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", block)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0]*3600 + g[1]*60 + g[2] + g[3]/1000.0
+        end = g[4]*3600 + g[5]*60 + g[6] + g[7]/1000.0
+        lines = [ln.strip() for ln in block.splitlines()
+                 if ln.strip() and "-->" not in ln and not ln.strip().isdigit()]
+        if lines:
+            cues.append((start, end, " ".join(lines)))
+    if not cues:
+        return ""
+    out = ["Lip-sync music video. The singer performs to the reference audio; "
+           "mouth movements match each timed lyric line exactly. "
+           "Only the singer's mouth moves; keep the face large enough to read lip sync. "
+           "Register the reference audio together with this prompt, both aligned to 0s at the first lyric line."]
+    for start, end, line in cues:
+        out.append(f"[{start:.2f}s-{end:.2f}s] Sing: \"{line}\"")
+    return "\n".join(out)
+
+
+
+def srt_cue_prompts(text):
+    """One prompt per SRT cue, for queued segment generation."""
+    import re
+    prompts = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", block)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0]*3600 + g[1]*60 + g[2] + g[3]/1000.0
+        end = g[4]*3600 + g[5]*60 + g[6] + g[7]/1000.0
+        lines = [ln.strip() for ln in block.splitlines()
+                 if ln.strip() and "-->" not in ln and not ln.strip().isdigit()]
+        if lines:
+            prompts.append(
+                "Lip-sync segment %.2fs-%.2fs. Continue seamlessly from the "
+                "previous segment's last frame. The singer sings: \"%s\" "
+                "Mouth movements match the reference audio exactly."
+                % (start, end, " ".join(lines)))
+    return prompts
+
+
 class _GenerateWorker(QThread):
     progress_changed = pyqtSignal(int, str)
     finished_ok = pyqtSignal(str)     # downloaded file path
@@ -173,6 +228,48 @@ class _BalanceWorker(QThread):
         try:
             total, daily, bonus = self.client.fetch_balance()
             self.done.emit(total, daily, bonus)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class _TranscribeWorker(QThread):
+    """Run a local Whisper CLI to turn audio into an .srt file."""
+    done = pyqtSignal(str)
+    failed = pyqtSignal(str)
+
+    def __init__(self, tool, audio_path, parent=None):
+        super().__init__(parent)
+        self.tool_name, self.tool_path = tool
+        self.audio_path = audio_path
+
+    def run(self):
+        import subprocess
+        out_dir = os.path.dirname(os.path.abspath(self.audio_path))
+        stem = os.path.splitext(os.path.basename(self.audio_path))[0]
+        srt_path = os.path.join(out_dir, stem + ".srt")
+        if self.tool_name == "whisper-ctranslate2":
+            cmd = [self.tool_path, self.audio_path,
+                   "--output_format", "srt",
+                   "--output_dir", out_dir]
+        else:  # openai-whisper
+            cmd = [self.tool_path, self.audio_path,
+                   "--output_format", "srt",
+                   "--output_dir", out_dir,
+                   "--fp16", "False"]
+        try:
+            kwargs = {}
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0)
+            result = subprocess.run(
+                cmd, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", **kwargs)
+            if result.returncode != 0 or not os.path.exists(srt_path):
+                tail = (result.stderr or result.stdout or "")[-500:]
+                self.failed.emit(
+                    "Transcription failed (%s).\n%s" % (self.tool_name, tail))
+                return
+            self.done.emit(srt_path)
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -338,6 +435,16 @@ class PixVerseGenerateDialog(QDialog):
         copy_btn = QPushButton("Copy prompt")
         copy_btn.clicked.connect(self._copy_prompt)
         row.addWidget(copy_btn)
+        srt_btn = QPushButton("SRT to MV prompt")
+        srt_btn.setToolTip("Convert an .srt lyric/dialogue file into a timed lip-sync prompt")
+        srt_btn.clicked.connect(self._import_srt_prompt)
+        row.addWidget(srt_btn)
+        audio_srt_btn = QPushButton("Audio to SRT")
+        audio_srt_btn.setToolTip(
+            "Transcribe an audio file to SRT with a locally installed "
+            "Whisper CLI, then load it as an MV prompt")
+        audio_srt_btn.clicked.connect(self._audio_to_srt)
+        row.addWidget(audio_srt_btn)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -955,6 +1062,90 @@ class PixVerseGenerateDialog(QDialog):
         self.model_combo.blockSignals(False)
         self._apply_model_constraints(
             self.model_combo.currentText())
+
+
+    def _load_srt_text(self, text, source_label="SRT"):
+        prompt = srt_to_mv_prompt(text)
+        if prompt:
+            self.prompt_edit.setPlainText(prompt)
+            if not hasattr(self, "_queue"):
+                self._queue = []
+            for seg in srt_cue_prompts(text):
+                self._queue.append(seg)
+            self.status_label.setText(
+                "%s loaded: %d segment(s) queued. Generate runs them in order; "
+                "use Continue from last frame between segments."
+                % (source_label, len(self._queue)))
+            return True
+        return False
+
+    def _audio_to_srt(self):
+        # Detect a locally installed transcriber at runtime; never
+        # assume one exists or hardcode a version.
+        tool = None
+        for candidate in ("whisper-ctranslate2", "whisper"):
+            found = shutil.which(candidate)
+            if found:
+                tool = (candidate, found)
+                break
+        if not tool:
+            QMessageBox.information(
+                self, "Audio to SRT",
+                "No local Whisper CLI was found on PATH.\n\n"
+                "Install one first, for example:\n"
+                "  pip install faster-whisper\n"
+                "  pip install openai-whisper\n\n"
+                "Then try again. Transcription runs locally; "
+                "no audio is uploaded.")
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose audio file", "",
+            "Audio (*.mp3 *.wav *.m4a *.flac *.ogg);;All files (*)")
+        if not path:
+            return
+        self.status_label.setText(
+            "Transcribing audio with %s (local)..." % tool[0])
+        worker = _TranscribeWorker(tool, path)
+        worker.done.connect(self._on_transcribed)
+        worker.failed.connect(
+            lambda msg: QMessageBox.warning(self, "Audio to SRT", msg))
+        self._transcribe_worker = worker
+        worker.start()
+
+    def _on_transcribed(self, srt_path):
+        try:
+            text = open(srt_path, encoding="utf-8-sig").read()
+        except Exception as exc:
+            QMessageBox.warning(self, "Audio to SRT", str(exc))
+            return
+        if not self._load_srt_text(text, "Audio SRT (%s)" % srt_path):
+            QMessageBox.warning(
+                self, "Audio to SRT",
+                "Transcription produced no usable cues: %s" % srt_path)
+
+    def _import_srt_prompt(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose SRT file", "", "Subtitles (*.srt);;All files (*)")
+        if not path:
+            return
+        try:
+            text = open(path, encoding="utf-8-sig").read()
+        except Exception as exc:
+            QMessageBox.warning(self, "SRT", str(exc))
+            return
+        prompt = srt_to_mv_prompt(text)
+        if prompt:
+            self.prompt_edit.setPlainText(prompt)
+            # Also queue one prompt per cue so each segment can be
+            # generated in order, continuing from the previous
+            # segment's last frame for visual continuity.
+            if not hasattr(self, "_queue"):
+                self._queue = []
+            for seg in srt_cue_prompts(text):
+                self._queue.append(seg)
+            self.status_label.setText(
+                "SRT loaded: %d segment(s) queued. Generate runs them in order; "
+                "use Continue from last frame between segments." % len(self._queue))
 
     def _on_history_picked(self, _index):
         text = self.history_combo.currentData() or ""
