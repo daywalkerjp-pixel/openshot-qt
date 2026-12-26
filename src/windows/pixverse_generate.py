@@ -292,6 +292,11 @@ class PixVerseGenerateDialog(QDialog):
         browse = QPushButton("Browse...")
         browse.clicked.connect(self._browse_source_video)
         row.addWidget(browse)
+        cont = QPushButton("Continue from last frame")
+        cont.setToolTip("Extract the source video last frame as "
+                        "reference for a continuation shot")
+        cont.clicked.connect(self._continue_from_last_frame)
+        row.addWidget(cont)
         self.source_video_row = row
         layout.addLayout(row)
         for label, attr, placeholder in (
@@ -849,6 +854,46 @@ class PixVerseGenerateDialog(QDialog):
         }
         self.reference_hint.setText(hints.get(mode, ""))
         self._refresh_capabilities()
+
+    def _continue_from_last_frame(self):
+        import shutil
+        import subprocess
+        src = self.source_video_edit.text().strip()
+        if not src or not os.path.isfile(src):
+            self.status_label.setText(
+                "Set Source video first, then Continue.")
+            return
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            self.status_label.setText("ffmpeg not found on PATH.")
+            return
+        os.makedirs(self.output_dir, exist_ok=True)
+        out = os.path.join(
+            self.output_dir,
+            "last-frame-{}.png".format(
+                datetime.now().strftime("%Y%m%d-%H%M%S")))
+        # -sseof seeks near the end; grab one frame.
+        cmd = [ffmpeg, "-y", "-sseof", "-0.5", "-i", src,
+               "-frames:v", "1", out]
+        try:
+            subprocess.run(cmd, check=True, capture_output=True,
+                           timeout=60)
+        except Exception as exc:
+            self.status_label.setText(
+                "Last frame extract failed: {}".format(exc))
+            return
+        if not os.path.isfile(out):
+            self.status_label.setText("Last frame extract failed.")
+            return
+        self._add_references([out])
+        # Switch to Video method for the continuation shot.
+        for i in range(self.mode_combo.count()):
+            if self.mode_combo.itemData(i) == "video":
+                self.mode_combo.setCurrentIndex(i)
+                break
+        self.status_label.setText(
+            "Last frame added as reference. Describe the "
+            "continuation and Generate.")
 
     def _browse_source_video(self):
         path, _filter = QFileDialog.getOpenFileName(
