@@ -47,6 +47,8 @@ class GenerationRequest:
     mode: str = "video"
     reference_images: list = None
     source_video: str = ""
+    reference_videos: list = None
+    reference_audios: list = None
 
 
 @dataclass
@@ -488,7 +490,8 @@ class CliPixVerseClient:
         if mode == "upscale":
             args = ["create", "upscale",
                     "--video", req.source_video,
-                    "-q", "2160p", "--no-wait", "--json"]
+                    "-q", "2160p", "--idempotency-key",
+                    uuid.uuid4().hex, "--no-wait", "--json"]
             payload = self._run_json(args)
             video_id = self._find(
                 payload, ("video_id", "task_id", "id"))
@@ -516,17 +519,26 @@ class CliPixVerseClient:
             args += ["--images"] + images
         if mode == "edit" and req.source_video:
             args += ["--video", req.source_video]
-        if getattr(req, "seed", 0):
-            args += ["--seed", str(int(req.seed))]
-        if getattr(req, "count", 1) and int(req.count) > 1:
-            args += ["--count", str(int(req.count))]
+        if mode in ("reference", "edit"):
+            if getattr(req, "reference_videos", None):
+                args += ["--videos"] + list(req.reference_videos)
+            if getattr(req, "reference_audios", None):
+                args += ["--audios"] + list(req.reference_audios)
+        if mode in ("video", "transition", "reference"):
+            if getattr(req, "seed", 0):
+                args += ["--seed", str(int(req.seed))]
+            if getattr(req, "count", 1) and int(req.count) > 1:
+                args += ["--count", str(int(req.count))]
         if mode == "video":
             args.append("--multi-shot"
                         if getattr(req, "multi_shot", True)
                         else "--no-multi-shot")
-        if getattr(req, "relax_mode", False):
+        if mode in ("video", "transition") and getattr(
+                req, "relax_mode", False):
             args.append("--relax-mode")
-        if getattr(req, "off_peak", False):
+        args += ["--idempotency-key", uuid.uuid4().hex]
+        if mode in ("video", "transition", "reference") and getattr(
+                req, "off_peak", False):
             args.append("--off-peak")
         payload = self._run_json(args, stdin_text=req.prompt)
         video_id = self._find(payload, ("video_id", "task_id", "id"))

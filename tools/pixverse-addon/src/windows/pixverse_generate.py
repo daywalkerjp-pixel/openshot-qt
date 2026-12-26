@@ -293,6 +293,18 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(browse)
         self.source_video_row = row
         layout.addLayout(row)
+        for label, attr, placeholder in (
+                ("Ref videos", "ref_videos_edit",
+                 "Reference only: paths separated by ;"),
+                ("Ref audios", "ref_audios_edit",
+                 "Reference only: paths separated by ;")):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label))
+            edit = QLineEdit()
+            edit.setPlaceholderText(placeholder)
+            setattr(self, attr, edit)
+            row.addWidget(edit, 1)
+            layout.addLayout(row)
 
         layout.addWidget(QLabel("Prompt"))
         self.prompt_edit = QPlainTextEdit()
@@ -527,7 +539,13 @@ class PixVerseGenerateDialog(QDialog):
             relax_mode=self.relax_check.isChecked(),
             mode=self._mode(),
             reference_images=self._reference_paths(),
-            source_video=self.source_video_edit.text().strip())
+            source_video=self.source_video_edit.text().strip(),
+            reference_videos=[s.strip() for s in
+                              self.ref_videos_edit.text().split(";")
+                              if s.strip()],
+            reference_audios=[s.strip() for s in
+                              self.ref_audios_edit.text().split(";")
+                              if s.strip()])
 
     def _backend(self):
         text = self.backend_combo.currentText()
