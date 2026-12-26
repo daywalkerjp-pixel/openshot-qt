@@ -95,7 +95,7 @@ class _GenerateWorker(QThread):
                 self.progress_changed.emit(
                     max(5, result.progress),
                     "Generating... %d%%" % result.progress)
-                time.sleep(0.5)
+                time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
             self.progress_changed.emit(96, "Downloading...")
             os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
             self.client.download(result, self.dest_path)
@@ -453,6 +453,21 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
             return
+        if (request.model == "grok-imagine-1.5"
+                and not request.reference_image):
+            QMessageBox.warning(
+                self, "Reference image required",
+                "Grok Imagine 1.5 is image-to-video only; "
+                "choose a reference image.")
+            return
+        # Snap duration to the model's allowed values (e.g. Veo
+        # only allows 4/6/8s) before spending anything.
+        durations = MODEL_CONSTRAINTS.get(
+            request.model, {}).get("duration") or []
+        if durations and request.duration not in durations:
+            request.duration = min(
+                durations, key=lambda d: abs(d - request.duration))
+            self.duration_spin.setValue(request.duration)
         if request.reference_image and not os.path.isfile(
                 request.reference_image):
             QMessageBox.warning(self, "Reference image",
