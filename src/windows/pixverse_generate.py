@@ -169,13 +169,16 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(QLabel("Model"))
         self.model_combo = QComboBox()
         self.model_combo.addItems([
-            "pixverse-v7", "pixverse-v7-flash",
-            "pixverse-v7-480draft", "v6", "pixverse-c1",
-            "seedance-2.0-standard", "seedance-2.0-fast",
-            "seedance-2.0-mini", "seedance-2.5",
-            "kling-o3-pro", "kling-3.0-pro", "kling-4.0",
-            "veo-3.1-fast", "veo-3.1-lite", "veo-3.1-standard",
-            "wan-3.0"])
+            "pixverse-v7", "pixverse-v7-flash", "pixverse-v7-480draft",
+            "v6", "pixverse-c1", "seedance-2.5",
+            "seedance-2.5-flash", "seedance-2.5-480draft", "seedance-2.0-standard",
+            "seedance-2.0-fast", "seedance-2.0-mini", "minimax-h3",
+            "minimax-h3-max", "flux-3.0", "wan-3.0",
+            "happywan", "gemini-omni-flash", "kling-4.5-preview",
+            "kling-4.0", "kling-o3-pro", "kling-o3-standard",
+            "kling-o3-4k", "kling-3.0-pro", "kling-3.0-standard",
+            "kling-3.0-4k", "grok-imagine-1.5", "grok-imagine",
+            "veo-3.1-lite", "veo-3.1-standard", "veo-3.1-fast"])
         row.addWidget(self.model_combo)
         row.addWidget(QLabel("Duration (s)"))
         self.duration_spin = QSpinBox()
