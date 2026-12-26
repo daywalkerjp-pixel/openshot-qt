@@ -31,7 +31,7 @@ try:  # OpenShot runtime
     from qt_api import (QCheckBox, QComboBox, QDialog, QFileDialog,
                         QHBoxLayout, QIcon, QLabel, QLineEdit, QMessageBox,
                         QPixmap, QPlainTextEdit, QProgressBar, QPushButton,
-                        QSettings, QSpinBox, Qt, QThread, QVBoxLayout,
+                        QSettings, QSpinBox, Qt, QThread, QVBoxLayout, QWidget,
                         pyqtSignal)
     from classes.pixverse_client import (CliPixVerseClient,
                                          GenerationRequest,
@@ -46,7 +46,7 @@ except ImportError:  # standalone prototype/demo
                                        QFileDialog, QHBoxLayout, QLabel,
                                        QLineEdit, QMessageBox, QPlainTextEdit,
                                        QProgressBar, QPushButton, QSpinBox,
-                                       QVBoxLayout)
+                                       QVBoxLayout, QWidget)
     except ImportError:
         from PyQt5.QtCore import QSettings, Qt, QThread, pyqtSignal
         from PyQt5.QtGui import QIcon, QPixmap
@@ -54,7 +54,7 @@ except ImportError:  # standalone prototype/demo
                                      QFileDialog, QHBoxLayout, QLabel,
                                      QLineEdit, QMessageBox, QPlainTextEdit,
                                      QProgressBar, QPushButton, QSpinBox,
-                                     QVBoxLayout)
+                                     QVBoxLayout, QWidget)
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from classes.pixverse_client import (CliPixVerseClient,
@@ -226,6 +226,7 @@ class PixVerseGenerateDialog(QDialog):
         self.setMinimumWidth(560)
         self._build_ui()
         self._restore_settings()
+        self._on_mode_changed()
         self._on_backend_changed()
         self._update_estimate()
         self._refresh_capabilities()
@@ -297,8 +298,9 @@ class PixVerseGenerateDialog(QDialog):
                         "reference for a continuation shot")
         cont.clicked.connect(self._continue_from_last_frame)
         row.addWidget(cont)
-        self.source_video_row = row
-        layout.addLayout(row)
+        self.source_video_widget = QWidget()
+        self.source_video_widget.setLayout(row)
+        layout.addWidget(self.source_video_widget)
         for label, attr, placeholder in (
                 ("Ref videos", "ref_videos_edit",
                  "Reference only: paths separated by ;"),
@@ -310,7 +312,10 @@ class PixVerseGenerateDialog(QDialog):
             edit.setPlaceholderText(placeholder)
             setattr(self, attr, edit)
             row.addWidget(edit, 1)
-            layout.addLayout(row)
+            widget = QWidget()
+            widget.setLayout(row)
+            setattr(self, attr + "_widget", widget)
+            layout.addWidget(widget)
 
         layout.addWidget(QLabel("Prompt"))
         self.prompt_edit = QPlainTextEdit()
@@ -852,7 +857,23 @@ class PixVerseGenerateDialog(QDialog):
             "upscale": "Choose a source video above. Output "
                        "is 2160p; prompt/model are unused.",
         }
+        hints["image"] = ("Text to image, or add reference "
+                          "images for image-to-image. Output "
+                          "is imported as a still image.")
         self.reference_hint.setText(hints.get(mode, ""))
+        # Show only what the chosen method uses.
+        self.source_video_widget.setVisible(
+            mode in ("edit", "upscale", "video"))
+        self.ref_videos_edit_widget.setVisible(
+            mode in ("reference", "edit"))
+        self.ref_audios_edit_widget.setVisible(
+            mode in ("reference", "edit"))
+        self.transparent_check.setVisible(mode == "image")
+        self.multi_shot_check.setVisible(mode == "video")
+        self.off_peak_check.setVisible(
+            mode in ("video", "transition", "reference"))
+        self.relax_check.setVisible(
+            mode in ("video", "transition", "image"))
         self._refresh_capabilities()
 
     def _continue_from_last_frame(self):
