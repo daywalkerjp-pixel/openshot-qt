@@ -351,11 +351,17 @@ class CliPixVerseClient:
                     command = [os.environ.get("COMSPEC", "cmd.exe"),
                                "/c", resolved] + args
         try:
+            # On Windows, console children (node.exe) flash a black
+            # terminal window on every call -- including each status
+            # poll -- unless CREATE_NO_WINDOW is set.
+            creationflags = (subprocess.CREATE_NO_WINDOW
+                             if os.name == "nt" else 0)
             proc = subprocess.run(
                 command, capture_output=True, text=True,
                 encoding="utf-8", errors="replace",
                 input=stdin_text,
-                timeout=self.timeout, env=env)
+                timeout=self.timeout, env=env,
+                creationflags=creationflags)
         except FileNotFoundError:
             raise RuntimeError(
                 "PixVerse CLI not found: %s\nInstall it with "
