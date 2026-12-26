@@ -208,6 +208,82 @@ def align_lyrics_to_srt(srt_text, lyrics_text):
             i, fmt(start).replace(".", ","), fmt(end).replace(".", ","), line))
     return "\n\n".join(out) + "\n", matched, len(lyrics)
 
+def mv_director_plan(srt_text, bpm=None, motif=""):
+    """Build an MV section plan from SRT cues (template-based, offline).
+
+    Director: structure from cue density/gaps, motif repetition.
+    Cameraman: shot size and camera move per section, wide-to-narrow
+    convergence, lip-sync sections keep the face readable, gaps
+    (instrumental) breathe with wide shots. BPM, when measured,
+    sets the bar grid; never invented.
+    Returns (plan_text, segment_prompts).
+    """
+    cues = parse_srt_cues(srt_text)
+    if not cues:
+        return "", []
+    total = cues[-1][1]
+    bar = (60.0 / bpm * 4) if bpm else None
+    # Sections: split on gaps >= 4s (instrumental / structure change)
+    sections = []
+    current = [cues[0]]
+    for prev, cue in zip(cues, cues[1:]):
+        if cue[0] - prev[1] >= 4.0:
+            sections.append(current)
+            current = [cue]
+        else:
+            current.append(cue)
+    sections.append(current)
+    n = len(sections)
+    moves = ["slow dolly in toward the subject, background parallax shifting",
+             "arc left around the subject, keeping framing",
+             "tracking shot following the subject alongside",
+             "crane up rising above the scene",
+             "handheld camera with natural micro-movement",
+             "locked-off static camera"]
+    plan = []
+    prompts = []
+    if bpm:
+        plan.append("Tempo %.1f BPM measured; one bar = %.2fs. "
+                    "Cuts on bar heads." % (bpm, bar))
+    else:
+        plan.append("BPM unverified; cut on lyric line heads.")
+    if motif:
+        plan.append("Motif: %s (repeat and vary; do not illustrate "
+                    "lyrics literally)." % motif)
+    for i, section in enumerate(sections):
+        start, end = section[0][0], section[-1][1]
+        frac = start / total if total else 0
+        if i == 0:
+            role, size = "Opening / presentation", "wide shot"
+        elif frac > 0.85:
+            role, size = "Finale / resolution", "close-up"
+        elif frac > 0.6:
+            role, size = "Climax", "medium close-up"
+        elif frac > 0.35:
+            role, size = "Build / turn", "medium shot"
+        else:
+            role, size = "Accumulation", "medium wide shot"
+        move = moves[i % len(moves)]
+        if size == "close-up":
+            move = "slow dolly in toward the subject, background parallax shifting"
+        lines = " / ".join(c[2] for c in section)
+        plan.append("[%.2fs-%.2fs] %s | %s | %s | lyrics: %s"
+                    % (start, end, role, size, move, lines))
+        prompt = (
+            "Lip-sync MV segment %.2fs-%.2fs (%s). %s, %s. "
+            "Continue seamlessly from the previous segment's last frame. "
+            "Only the singer's mouth moves, matching the reference audio "
+            "exactly; others keep mouths closed. Face large enough to "
+            "read lip sync. Motivated practical light, natural depth "
+            "of field. Sing: \"%s\""
+            % (start, end, role, size, move, lines))
+        if motif:
+            prompt += " Motif: %s." % motif
+        if bpm:
+            prompt += " Tempo %.1f BPM; stay on the beat." % bpm
+        prompts.append(prompt)
+    return "\n".join(plan), prompts
+
 
 def srt_cue_prompts(text):
     """One prompt per SRT cue, for queued segment generation."""
@@ -549,6 +625,19 @@ class PixVerseGenerateDialog(QDialog):
             "timings, replacing misheard lines")
         lyrics_btn.clicked.connect(self._align_lyrics)
         row.addWidget(lyrics_btn)
+        director_btn = QPushButton("MV Director")
+        director_btn.setToolTip(
+            "Build an MV section plan (structure, shot size, camera) "
+            "from the loaded SRT and measured BPM")
+        director_btn.clicked.connect(self._mv_director)
+        row.addWidget(director_btn)
+        layout.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("MV motif"))
+        self.motif_edit = QLineEdit()
+        self.motif_edit.setPlaceholderText(
+            "One motif to repeat and vary, e.g. a paper plane in snow")
+        row.addWidget(self.motif_edit, 1)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -1269,6 +1358,28 @@ class PixVerseGenerateDialog(QDialog):
             aligned,
             "Lyrics aligned %d/%d lines" % (matched, total),
             bpm=getattr(self, "_last_bpm", None))
+
+    def _mv_director(self):
+        srt_text = getattr(self, "_last_srt_text", "")
+        if not srt_text:
+            QMessageBox.information(
+                self, "MV Director",
+                "Load an SRT first (Audio to SRT or SRT to MV prompt), "
+                "then build the section plan.")
+            return
+        motif = ""
+        if hasattr(self, "motif_edit"):
+            motif = self.motif_edit.text().strip()
+        plan, prompts = mv_director_plan(
+            srt_text, bpm=getattr(self, "_last_bpm", None), motif=motif)
+        if not prompts:
+            QMessageBox.warning(self, "MV Director", "No cues to plan.")
+            return
+        self.prompt_edit.setPlainText(plan)
+        self._queue = list(prompts)
+        self.status_label.setText(
+            "MV Director plan: %d section(s) queued. Review the plan, "
+            "then Generate runs them in order." % len(prompts))
 
     def _import_srt_prompt(self):
         path, _ = QFileDialog.getOpenFileName(
