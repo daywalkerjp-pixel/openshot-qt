@@ -50,8 +50,8 @@ install/login guidance when it does not.
 | Prompt | Describe subject, action, camera, lighting (see §5). |
 | Model | See §4 for picking. |
 | Duration (s) | 3–60, model limits apply. Start short (§6). |
-| Aspect | 16:9, 9:16, 1:1, 4:3, 3:4. Match your project profile. |
-| Quality | 540p / 720p / 1080p. Higher costs more; 720p is a good draft default. |
+| Aspect | Choices follow the selected model. Match your project profile. |
+| Quality | Choices follow the selected model. Higher costs more; 720p is a good draft default where available. |
 | Project image | Pick an image already in Project Files as the reference (image-to-video). |
 | Reference image | Or browse to any PNG/JPEG/WebP file. Empty = text-to-video. |
 | Generate audio | Model-dependent; some models ignore or reject it. |
@@ -220,8 +220,8 @@ pixverse auth login
 | Prompt | 被写体・動作・カメラ・照明を記述（§5）。 |
 | Model | 選び方は§4。 |
 | Duration (s) | 3〜60秒、モデル上限あり。まず短く（§6）。 |
-| Aspect | 16:9、9:16、1:1、4:3、3:4。プロジェクト設定に合わせる。 |
-| Quality | 540p / 720p / 1080p。高いほど高コスト。下書きは720pが目安。 |
+| Aspect | 選択肢はモデルごとに切り替わる。プロジェクト設定に合わせる。 |
+| Quality | 選択肢はモデルごとに切り替わる。高いほど高コスト。下書きは720pが目安（選べるモデルで）。 |
 | Project image | Project Files内の画像を参照画像に選べる（画像→動画）。 |
 | Reference image | PNG/JPEG/WebPを直接指定。空欄ならテキスト→動画。 |
 | Generate audio | モデル依存。無効・拒否されるモデルもある。 |
