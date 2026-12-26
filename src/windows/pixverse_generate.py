@@ -79,6 +79,38 @@ except Exception:
                                      QListWidgetItem)
 
 
+
+def srt_to_mv_prompt(text):
+    """Convert SRT cues into a timed lip-sync MV prompt.
+
+    Keeps each cue's exact start/end so the reference audio and the
+    prompt share the same 0-second origin (the CHRISTMAS DIMENSION
+    lesson: register both together, aligned to the first lyric line).
+    """
+    import re
+    cues = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", block)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0]*3600 + g[1]*60 + g[2] + g[3]/1000.0
+        end = g[4]*3600 + g[5]*60 + g[6] + g[7]/1000.0
+        lines = [ln.strip() for ln in block.splitlines()
+                 if ln.strip() and "-->" not in ln and not ln.strip().isdigit()]
+        if lines:
+            cues.append((start, end, " ".join(lines)))
+    if not cues:
+        return ""
+    out = ["Lip-sync music video. The singer performs to the reference audio; "
+           "mouth movements match each timed lyric line exactly. "
+           "Only the singer's mouth moves; keep the face large enough to read lip sync. "
+           "Register the reference audio together with this prompt, both aligned to 0s at the first lyric line."]
+    for start, end, line in cues:
+        out.append(f"[{start:.2f}s-{end:.2f}s] Sing: \"{line}\"")
+    return "\n".join(out)
+
+
 class _GenerateWorker(QThread):
     progress_changed = pyqtSignal(int, str)
     finished_ok = pyqtSignal(str)     # downloaded file path
@@ -338,6 +370,10 @@ class PixVerseGenerateDialog(QDialog):
         copy_btn = QPushButton("Copy prompt")
         copy_btn.clicked.connect(self._copy_prompt)
         row.addWidget(copy_btn)
+        srt_btn = QPushButton("SRT to MV prompt")
+        srt_btn.setToolTip("Convert an .srt lyric/dialogue file into a timed lip-sync prompt")
+        srt_btn.clicked.connect(self._import_srt_prompt)
+        row.addWidget(srt_btn)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -955,6 +991,21 @@ class PixVerseGenerateDialog(QDialog):
         self.model_combo.blockSignals(False)
         self._apply_model_constraints(
             self.model_combo.currentText())
+
+
+    def _import_srt_prompt(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose SRT file", "", "Subtitles (*.srt);;All files (*)")
+        if not path:
+            return
+        try:
+            text = open(path, encoding="utf-8-sig").read()
+        except Exception as exc:
+            QMessageBox.warning(self, "SRT", str(exc))
+            return
+        prompt = srt_to_mv_prompt(text)
+        if prompt:
+            self.prompt_edit.setPlainText(prompt)
 
     def _on_history_picked(self, _index):
         text = self.history_combo.currentData() or ""
