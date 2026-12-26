@@ -145,6 +145,69 @@ def srt_to_mv_prompt(text, bpm=None):
     return "\n".join(out)
 
 
+def parse_srt_cues(text):
+    import re
+    cues = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", block)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0]*3600 + g[1]*60 + g[2] + g[3]/1000.0
+        end = g[4]*3600 + g[5]*60 + g[6] + g[7]/1000.0
+        lines = [ln.strip() for ln in block.splitlines()
+                 if ln.strip() and "-->" not in ln and not ln.strip().isdigit()]
+        if lines:
+            cues.append([start, end, " ".join(lines)])
+    return cues
+
+
+def _norm_lyric(text):
+    import re
+    return re.sub(r"[^0-9a-z\u3040-\u30ff\u4e00-\u9fff]", "", text.lower())
+
+
+def align_lyrics_to_srt(srt_text, lyrics_text):
+    """Replace misheard SRT text with the real lyrics, keeping timings.
+
+    Suno etc. give exact lyrics but no timings; Whisper gives timings
+    but mishears. Align lyric lines to cues in order, using fuzzy
+    matching to skip instrumental cues and repeated sections.
+    Returns (aligned_srt_text, matched, total_lyric_lines).
+    """
+    import difflib
+    cues = parse_srt_cues(srt_text)
+    lyrics = [ln.strip() for ln in lyrics_text.splitlines()
+              if ln.strip() and not ln.strip().startswith(("[", "(", "#"))]
+    if not cues or not lyrics:
+        return srt_text, 0, len(lyrics)
+    matched = 0
+    li = 0
+    for cue in cues:
+        if li >= len(lyrics):
+            break
+        # Look ahead a few lyric lines for the best fuzzy match, so a
+        # skipped or repeated line does not derail the whole song.
+        best_j, best_score = li, -1.0
+        for j in range(li, min(li + 4, len(lyrics))):
+            score = difflib.SequenceMatcher(
+                None, _norm_lyric(cue[2]), _norm_lyric(lyrics[j])).ratio()
+            if score > best_score:
+                best_j, best_score = j, score
+        if best_score >= 0.35:
+            cue[2] = lyrics[best_j]
+            matched += 1
+            li = best_j + 1
+        # else: likely instrumental / ad-lib cue; keep Whisper text.
+    def fmt(t):
+        h = int(t // 3600); m = int(t % 3600 // 60); sec = t % 60
+        return "%02d:%02d:%06.3f" % (h, m, sec)
+    out = []
+    for i, (start, end, line) in enumerate(cues, 1):
+        out.append("%d\n%s --> %s\n%s" % (
+            i, fmt(start).replace(".", ","), fmt(end).replace(".", ","), line))
+    return "\n\n".join(out) + "\n", matched, len(lyrics)
+
 
 def srt_cue_prompts(text):
     """One prompt per SRT cue, for queued segment generation."""
@@ -480,6 +543,12 @@ class PixVerseGenerateDialog(QDialog):
             "Whisper CLI, then load it as an MV prompt")
         audio_srt_btn.clicked.connect(self._audio_to_srt)
         row.addWidget(audio_srt_btn)
+        lyrics_btn = QPushButton("Lyrics align")
+        lyrics_btn.setToolTip(
+            "Align exact lyrics (e.g. from Suno) onto the loaded SRT "
+            "timings, replacing misheard lines")
+        lyrics_btn.clicked.connect(self._align_lyrics)
+        row.addWidget(lyrics_btn)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -1100,6 +1169,8 @@ class PixVerseGenerateDialog(QDialog):
 
 
     def _load_srt_text(self, text, source_label="SRT", bpm=None):
+        self._last_srt_text = text
+        self._last_bpm = bpm
         prompt = srt_to_mv_prompt(text, bpm=bpm)
         if prompt:
             self.prompt_edit.setPlainText(prompt)
@@ -1166,6 +1237,38 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(
                 self, "Audio to SRT",
                 "Transcription produced no usable cues: %s" % srt_path)
+
+    def _align_lyrics(self):
+        srt_text = getattr(self, "_last_srt_text", "")
+        if not srt_text:
+            QMessageBox.information(
+                self, "Lyrics align",
+                "Load an SRT first (SRT to MV prompt or Audio to SRT), "
+                "then align the exact lyrics onto its timings.")
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose lyrics text file", "",
+            "Text (*.txt *.md);;All files (*)")
+        if not path:
+            return
+        try:
+            lyrics = open(path, encoding="utf-8-sig").read()
+        except Exception as exc:
+            QMessageBox.warning(self, "Lyrics align", str(exc))
+            return
+        aligned, matched, total = align_lyrics_to_srt(srt_text, lyrics)
+        if not matched:
+            QMessageBox.warning(
+                self, "Lyrics align",
+                "No lyric lines matched the SRT cues. "
+                "Check that the lyrics belong to this song.")
+            return
+        # Queue is rebuilt from the aligned text, not appended.
+        self._queue = []
+        self._load_srt_text(
+            aligned,
+            "Lyrics aligned %d/%d lines" % (matched, total),
+            bpm=getattr(self, "_last_bpm", None))
 
     def _import_srt_prompt(self):
         path, _ = QFileDialog.getOpenFileName(
