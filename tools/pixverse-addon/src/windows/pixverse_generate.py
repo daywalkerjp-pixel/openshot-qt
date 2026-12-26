@@ -129,12 +129,13 @@ class _GenerateWorker(QThread):
 
 class _CapabilitiesWorker(QThread):
     """Fetch the live model list from the CLI off the UI thread."""
-    done = pyqtSignal(object, object, object)  # (ids, constraints, cli_version)
+    done = pyqtSignal(object, object, object, object, object)
     failed = pyqtSignal(str)
 
-    def __init__(self, cli_path, parent=None):
+    def __init__(self, cli_path, parent=None, mode="video"):
         super().__init__(parent)
         self.cli_path = cli_path
+        self.mode = mode
 
     def run(self):
         try:
@@ -144,7 +145,8 @@ class _CapabilitiesWorker(QThread):
         try:
             client = CliPixVerseClient(self.cli_path, timeout=30)
             (model_ids, constraints, version, defaults,
-             rules) = client.fetch_video_capabilities()
+             rules) = client.fetch_video_capabilities(
+                self.mode)
             self.done.emit(model_ids, constraints, version,
                            defaults, rules)
         except Exception as exc:  # fallback list stays in place
@@ -218,6 +220,7 @@ class PixVerseGenerateDialog(QDialog):
         self.reference_images = list(reference_images or [])
         self.worker = None
         self._constraints = dict(MODEL_CONSTRAINTS)
+        self._all_models = list(MODEL_CONSTRAINTS)
         self._caps_worker = None
         self.setWindowTitle("Generate Video with PixVerse")
         self.setMinimumWidth(560)
@@ -263,6 +266,34 @@ class PixVerseGenerateDialog(QDialog):
         header.addWidget(powered, 1)
         layout.addLayout(header)
 
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Method"))
+        self.mode_combo = QComboBox()
+        for label, mode in (
+                ("Video (text/image to video)", "video"),
+                ("Transition (first + last frame)",
+                 "transition"),
+                ("Reference (multi-image/video/audio)",
+                 "reference"),
+                ("Edit source video", "edit"),
+                ("Upscale to 2160p", "upscale")):
+            self.mode_combo.addItem(label, mode)
+        self.mode_combo.currentIndexChanged.connect(
+            self._on_mode_changed)
+        row.addWidget(self.mode_combo, 1)
+        layout.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Source video"))
+        self.source_video_edit = QLineEdit()
+        self.source_video_edit.setPlaceholderText(
+            "For Edit / Upscale")
+        row.addWidget(self.source_video_edit, 1)
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_source_video)
+        row.addWidget(browse)
+        self.source_video_row = row
+        layout.addLayout(row)
+
         layout.addWidget(QLabel("Prompt"))
         self.prompt_edit = QPlainTextEdit()
         self.prompt_edit.setPlaceholderText(
@@ -281,6 +312,12 @@ class PixVerseGenerateDialog(QDialog):
         layout.addLayout(row)
 
         row = QHBoxLayout()
+        self.model_filter = QLineEdit()
+        self.model_filter.setPlaceholderText("Filter models...")
+        self.model_filter.setMaximumWidth(130)
+        self.model_filter.textChanged.connect(
+            self._filter_models)
+        row.addWidget(self.model_filter)
         row.addWidget(QLabel("Model"))
         self.model_combo = QComboBox()
         self.model_combo.addItems([
@@ -377,6 +414,10 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.multi_shot_check)
         self.off_peak_check = QCheckBox("Off-peak pricing")
         row.addWidget(self.off_peak_check)
+        self.relax_check = QCheckBox("Relax mode")
+        self.relax_check.setToolTip(
+            "Requires account entitlement")
+        row.addWidget(self.relax_check)
         row.addWidget(QLabel("Count"))
         self.count_spin = QSpinBox()
         self.count_spin.setRange(1, 4)
@@ -482,7 +523,11 @@ class PixVerseGenerateDialog(QDialog):
             seed=self.seed_spin.value(),
             count=self.count_spin.value(),
             multi_shot=self.multi_shot_check.isChecked(),
-            off_peak=self.off_peak_check.isChecked())
+            off_peak=self.off_peak_check.isChecked(),
+            relax_mode=self.relax_check.isChecked(),
+            mode=self._mode(),
+            reference_images=self._reference_paths(),
+            source_video=self.source_video_edit.text().strip())
 
     def _backend(self):
         text = self.backend_combo.currentText()
@@ -673,12 +718,14 @@ class PixVerseGenerateDialog(QDialog):
         and constraint changes from breaking generation.
         """
         cli_path = self.cli_path_edit.text().strip() or "pixverse"
-        self._caps_worker = _CapabilitiesWorker(cli_path, self)
+        self._caps_worker = _CapabilitiesWorker(
+            cli_path, self, mode=self._mode())
         self._caps_worker.done.connect(self._on_capabilities)
         self._caps_worker.start()
 
     def _on_capabilities(self, model_ids, constraints,
                          cli_version="", defaults=None, rules=None):
+        self._all_models = list(model_ids)
         self._defaults = defaults or {}
         self._rules = rules or []
         current = self.model_combo.currentText()
@@ -745,6 +792,53 @@ class PixVerseGenerateDialog(QDialog):
             history = [prompt] + [h for h in history if h != prompt]
             settings.setValue("prompt_history", history[:20])
         settings.sync()
+
+    def _mode(self):
+        return self.mode_combo.currentData() or "video"
+
+    def _on_mode_changed(self, _index=0):
+        mode = self._mode()
+        hints = {
+            "video": "No reference: text-to-video. One image: "
+                     "sent as-is. Two or more: combined into "
+                     "one labeled board (@image1, @image2, ... "
+                     "left to right) because the PixVerse CLI "
+                     "takes a single --image.",
+            "transition": "Add exactly two images: first "
+                          "frame, then last frame.",
+            "reference": "Reference images are sent natively "
+                         "as multiple inputs; refer to them "
+                         "as @image1, @image2, ... in the "
+                         "prompt.",
+            "edit": "Choose a source video above; reference "
+                    "images are optional.",
+            "upscale": "Choose a source video above. Output "
+                       "is 2160p; prompt/model are unused.",
+        }
+        self.reference_hint.setText(hints.get(mode, ""))
+        self._refresh_capabilities()
+
+    def _browse_source_video(self):
+        path, _filter = QFileDialog.getOpenFileName(
+            self, "Source video", "",
+            "Videos (*.mp4 *.mov *.webm *.mkv)",
+            options=QFileDialog.DontUseNativeDialog)
+        if path:
+            self.source_video_edit.setText(path)
+
+    def _filter_models(self, text):
+        text = text.strip().lower()
+        current = self.model_combo.currentText()
+        models = [m for m in self._all_models
+                  if text in m.lower()] or list(self._all_models)
+        self.model_combo.blockSignals(True)
+        self.model_combo.clear()
+        self.model_combo.addItems(models)
+        if current in models:
+            self.model_combo.setCurrentText(current)
+        self.model_combo.blockSignals(False)
+        self._apply_model_constraints(
+            self.model_combo.currentText())
 
     def _on_history_picked(self, _index):
         text = self.history_combo.currentData() or ""
@@ -813,9 +907,27 @@ class PixVerseGenerateDialog(QDialog):
     def _on_generate(self):
         self._save_settings()
         request = self._request()
-        if not request.prompt:
+        if request.mode == "upscale":
+            if not request.source_video:
+                QMessageBox.warning(
+                    self, "Source video required",
+                    "Choose a source video to upscale.")
+                return
+        elif not request.prompt:
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
+            return
+        if request.mode == "transition" and len(
+                request.reference_images or []) != 2:
+            QMessageBox.warning(
+                self, "Two frames required",
+                "Transition needs exactly two images: "
+                "first frame, then last frame.")
+            return
+        if request.mode == "edit" and not request.source_video:
+            QMessageBox.warning(
+                self, "Source video required",
+                "Choose a source video to edit.")
             return
         image_required = [r.get("image_required") for r in
                           getattr(self, "_rules", [])]
@@ -840,7 +952,7 @@ class PixVerseGenerateDialog(QDialog):
                                 "Reference image file not found.")
             return
         paths = self._reference_paths()
-        if len(paths) >= 2:
+        if len(paths) >= 2 and request.mode == "video":
             request.reference_image = self._make_reference_board(paths)
             request.prompt = (
                 "The reference image is a labeled board: panels "

@@ -43,6 +43,10 @@ class GenerationRequest:
     count: int = 1
     multi_shot: bool = True
     off_peak: bool = False
+    relax_mode: bool = False
+    mode: str = "video"
+    reference_images: list = None
+    source_video: str = ""
 
 
 @dataclass
@@ -300,7 +304,7 @@ class CliPixVerseClient:
             total = (daily or 0) + (bonus or 0)
         return total, daily, bonus
 
-    def fetch_video_capabilities(self):
+    def fetch_video_capabilities(self, mode="video"):
         """Return (model_ids, constraints) from `capabilities --json`.
 
         The CLI bundles the official capability registry, so the model
@@ -311,7 +315,7 @@ class CliPixVerseClient:
         payload = self._run_json(["capabilities", "--json"])
         try:
             video = (payload["capability_domains"]["create"]
-                     ["modes"]["video"])
+                     ["modes"][mode])
             model_ids = list(video["model_ids"])
             params = video["model_parameters"]
             constraints = {}
@@ -326,12 +330,14 @@ class CliPixVerseClient:
                     match = re.search(
                         r"(\d+p)", quality.get("description", ""))
                     qualities = [match.group(1)] if match else ["720p"]
-                aspect = params["aspect_ratio"][model]
+                aspect = params.get("aspect_ratio", {}).get(
+                    model, {})
                 aspects = (list(aspect["enum"]) if "enum" in aspect
                            else ["16:9", "9:16", "1:1"])
                 constraints[model] = {
                     "duration": list(
-                        params["duration"][model]["enum"]),
+                        params.get("duration", {}).get(
+                            model, {}).get("enum", [5])),
                     "quality": qualities,
                     "aspect": aspects,
                 }
@@ -347,7 +353,7 @@ class CliPixVerseClient:
         defaults = {"model": video.get("default_model", ""),
                     "duration": {}, "multi_shot": None}
         for model in model_ids:
-            entry = params["duration"][model]
+            entry = params.get("duration", {}).get(model, {})
             if "default" in entry:
                 defaults["duration"][model] = entry["default"]
         multi = (video.get("parameters") or {}).get("multi_shot") or {}
@@ -474,22 +480,52 @@ class CliPixVerseClient:
     def submit(self, req):
         # Prompt goes through stdin ("--prompt -"): argument quoting
         # through cmd.exe on Windows corrupts spaces/non-ASCII text.
-        args = ["create", "video",
+        mode = getattr(req, "mode", "video") or "video"
+        model = {"v7": "pixverse-v7"}.get(req.model, req.model)
+        images = list(getattr(req, "reference_images", None) or [])
+        if not images and req.reference_image:
+            images = [req.reference_image]
+        if mode == "upscale":
+            args = ["create", "upscale",
+                    "--video", req.source_video,
+                    "-q", "2160p", "--no-wait", "--json"]
+            payload = self._run_json(args)
+            video_id = self._find(
+                payload, ("video_id", "task_id", "id"))
+            if video_id is None:
+                raise RuntimeError(
+                    "PixVerse CLI submit returned no task id: %s"
+                    % str(payload)[:500])
+            return GenerationResult(
+                video_id=str(video_id), status="pending",
+                extra={"submit": payload})
+        args = ["create", mode,
                 "--prompt", "-",
-                "-m", {"v7": "pixverse-v7"}.get(req.model, req.model),
-                "-d", str(int(req.duration)),
+                "-m", model,
                 "-q", req.quality,
-                "--aspect-ratio", req.aspect_ratio,
-                "--audio" if req.generate_audio else "--no-audio",
                 "--no-wait", "--json"]
-        if req.reference_image:
-            args += ["--image", req.reference_image]
+        if mode in ("video", "transition", "reference"):
+            args += ["-d", str(int(req.duration)),
+                     "--audio" if req.generate_audio
+                     else "--no-audio"]
+        if mode in ("video", "reference"):
+            args += ["--aspect-ratio", req.aspect_ratio]
+        if mode == "video" and images:
+            args += ["--image", images[0]]
+        if mode in ("transition", "reference", "edit") and images:
+            args += ["--images"] + images
+        if mode == "edit" and req.source_video:
+            args += ["--video", req.source_video]
         if getattr(req, "seed", 0):
             args += ["--seed", str(int(req.seed))]
         if getattr(req, "count", 1) and int(req.count) > 1:
             args += ["--count", str(int(req.count))]
-        args.append("--multi-shot" if getattr(req, "multi_shot", True)
-                    else "--no-multi-shot")
+        if mode == "video":
+            args.append("--multi-shot"
+                        if getattr(req, "multi_shot", True)
+                        else "--no-multi-shot")
+        if getattr(req, "relax_mode", False):
+            args.append("--relax-mode")
         if getattr(req, "off_peak", False):
             args.append("--off-peak")
         payload = self._run_json(args, stdin_text=req.prompt)
