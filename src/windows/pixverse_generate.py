@@ -111,6 +111,29 @@ def srt_to_mv_prompt(text):
     return "\n".join(out)
 
 
+
+def srt_cue_prompts(text):
+    """One prompt per SRT cue, for queued segment generation."""
+    import re
+    prompts = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        m = re.search(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", block)
+        if not m:
+            continue
+        g = [int(x) for x in m.groups()]
+        start = g[0]*3600 + g[1]*60 + g[2] + g[3]/1000.0
+        end = g[4]*3600 + g[5]*60 + g[6] + g[7]/1000.0
+        lines = [ln.strip() for ln in block.splitlines()
+                 if ln.strip() and "-->" not in ln and not ln.strip().isdigit()]
+        if lines:
+            prompts.append(
+                "Lip-sync segment %.2fs-%.2fs. Continue seamlessly from the "
+                "previous segment's last frame. The singer sings: \"%s\" "
+                "Mouth movements match the reference audio exactly."
+                % (start, end, " ".join(lines)))
+    return prompts
+
+
 class _GenerateWorker(QThread):
     progress_changed = pyqtSignal(int, str)
     finished_ok = pyqtSignal(str)     # downloaded file path
@@ -1006,6 +1029,16 @@ class PixVerseGenerateDialog(QDialog):
         prompt = srt_to_mv_prompt(text)
         if prompt:
             self.prompt_edit.setPlainText(prompt)
+            # Also queue one prompt per cue so each segment can be
+            # generated in order, continuing from the previous
+            # segment's last frame for visual continuity.
+            if not hasattr(self, "_queue"):
+                self._queue = []
+            for seg in srt_cue_prompts(text):
+                self._queue.append(seg)
+            self.status_label.setText(
+                "SRT loaded: %d segment(s) queued. Generate runs them in order; "
+                "use Continue from last frame between segments." % len(self._queue))
 
     def _on_history_picked(self, _index):
         text = self.history_combo.currentData() or ""
