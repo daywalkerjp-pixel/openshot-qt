@@ -543,6 +543,12 @@ class PixVerseGenerateDialog(QDialog):
         self.cancel_button.setEnabled(False)
         self.cancel_button.clicked.connect(self._on_cancel)
         row.addWidget(self.cancel_button)
+        self.queue_button = QPushButton("Add to queue")
+        self.queue_button.setToolTip(
+            "Queue this shot; queued shots run in order "
+            "after Generate")
+        self.queue_button.clicked.connect(self._add_to_queue)
+        row.addWidget(self.queue_button)
         self.generate_button = QPushButton("Generate")
         self.generate_button.clicked.connect(self._on_generate)
         row.addWidget(self.generate_button)
@@ -1113,8 +1119,10 @@ class PixVerseGenerateDialog(QDialog):
                 os.path.join(self.assets_dir, ".pixverse-mock"))
 
         stamp = time.strftime("%Y%m%d-%H%M%S")
+        ext = "png" if request.mode == "image" else "mp4"
         dest_path = os.path.join(
-            self.assets_dir, "pixverse-%s-%s.mp4" % (request.model, stamp))
+            self.assets_dir,
+            "pixverse-%s-%s.%s" % (request.model, stamp, ext))
         self.worker = _GenerateWorker(client, request, dest_path, self)
         self.worker.progress_changed.connect(self._on_progress)
         self.worker.finished_ok.connect(self._on_finished)
@@ -1122,6 +1130,14 @@ class PixVerseGenerateDialog(QDialog):
         self.generate_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.worker.start()
+
+    def _add_to_queue(self):
+        if not hasattr(self, "_queue"):
+            self._queue = []
+        self._queue.append(self.prompt_edit.toPlainText().strip())
+        self.status_label.setText(
+            "Queued %d shot(s). Generate runs them in order."
+            % len(self._queue))
 
     def _on_progress(self, percent, message):
         self.progress_bar.setValue(percent)
@@ -1132,6 +1148,13 @@ class PixVerseGenerateDialog(QDialog):
         self.cancel_button.setEnabled(False)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
+        queue = getattr(self, "_queue", [])
+        if queue:
+            self.prompt_edit.setPlainText(queue.pop(0))
+            self.status_label.setText(
+                "Imported. Running next queued shot (%d left)."
+                % len(queue))
+            self._on_generate()
 
     def _on_failed(self, message):
         self.generate_button.setEnabled(True)
