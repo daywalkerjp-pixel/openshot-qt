@@ -1776,7 +1776,8 @@ class PixVerseGenerateDialog(QDialog):
                 self.prompt_edit.setPlainText(nxt)
             self.status_label.setText(
                 "Imported. Running next queued shot (%d left)."
-                % len(queue))
+                % (self._job_manager.pending_count()
+                   if hasattr(self, '_job_manager') else len(queue)))
             self._on_generate()
 
     def _on_failed(self, message):
