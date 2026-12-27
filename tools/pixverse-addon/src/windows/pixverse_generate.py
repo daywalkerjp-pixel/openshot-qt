@@ -354,10 +354,11 @@ class _GenerateWorker(QThread):
         try:
             self.progress_changed.emit(2, "Submitting...")
             with self._lock:
-                if self._cancelled:
-                    self.failed.emit("Cancelled before submit.")
-                    return
-                result = self.client.submit(self.request)
+                cancelled = self._cancelled
+            if cancelled:
+                self.failed.emit("Cancelled before submit.")
+                return
+            result = self.client.submit(self.request)
             while True:
                 if self._cancelled:
                     self.failed.emit("Cancelled.")
@@ -374,11 +375,12 @@ class _GenerateWorker(QThread):
                 time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
             self.progress_changed.emit(96, "Downloading...")
             with self._lock:
-                if self._cancelled:
-                    self.failed.emit("Cancelled.")
-                    return
-                os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
-                self.client.download(result, self.dest_path)
+                cancelled = self._cancelled
+            if cancelled:
+                self.failed.emit("Cancelled.")
+                return
+            os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
+            self.client.download(result, self.dest_path)
             self.progress_changed.emit(100, "Done.")
             self.finished_ok.emit(self.dest_path)
         except Exception as exc:  # surfaced in the dialog, never swallowed
@@ -1298,6 +1300,7 @@ class PixVerseGenerateDialog(QDialog):
         if not prompt:
             return False
         self._cancel_requested = False
+        self._queue_generation = getattr(self, '_queue_generation', 0) + 1
         self._last_srt_text = text
         self._last_bpm = bpm
         if source_label == "SRT" and hasattr(self, "ref_audios_edit"):
@@ -1603,9 +1606,11 @@ class PixVerseGenerateDialog(QDialog):
         # Confirmation passed: now consume the pending queue item.
         pending = getattr(self, "_pending_queue_item", None)
         if pending is not None and getattr(self, "_queue", None):
-            if self._queue and self._queue[0] is pending:
+            same = (isinstance(pending, dict)
+                    and pending.get("prompt", "") == request.prompt)
+            if same and self._queue and self._queue[0] is pending:
                 self._queue.pop(0)
-            self._pending_queue_item = None
+                self._pending_queue_item = None
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = "png" if request.mode == "image" else "mp4"
@@ -1613,6 +1618,7 @@ class PixVerseGenerateDialog(QDialog):
             self.assets_dir,
             "pixverse-%s-%s.%s" % (request.model, stamp, ext))
         self.worker = _GenerateWorker(client, request, dest_path, self)
+        self.worker._generation = getattr(self, '_queue_generation', 0)
         self.worker.progress_changed.connect(self._on_progress)
         self.worker.finished_ok.connect(self._on_finished)
         self.worker.failed.connect(self._on_failed)
@@ -1647,6 +1653,10 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText(message)
 
     def _on_finished(self, path):
+        # Ignore completion from a stale worker of a previous queue.
+        gen = getattr(getattr(self, "worker", None), "_generation", None)
+        if gen is not None and gen != getattr(self, "_queue_generation", 0):
+            return
         self.generate_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
@@ -1660,7 +1670,6 @@ class PixVerseGenerateDialog(QDialog):
                 # Restore snapshotted settings, not current UI values.
                 if nxt.get("model") and hasattr(self, "model_combo"):
                     if self.model_combo.findText(str(nxt["model"])) < 0:
-                        self._queue.insert(0, nxt)
                         self.status_label.setText(
                             "Queued model %s is not available; generation "
                             "held. Clear the model filter and retry."
