@@ -1927,10 +1927,18 @@ class PixVerseGenerateDialog(QDialog):
         try:
             self.worker = _GenerateWorker(client, request, dest_path, self)
             self.worker._generation = getattr(self, '_queue_generation', 0)
-            self.worker.progress_changed.connect(self._on_progress)
-            self.worker.finished_ok.connect(self._on_finished)
-            self.worker.failed.connect(self._on_failed)
+            _job = self._job_manager.jobs.get(self._active_job_id) \
+                if hasattr(self, "_job_manager") else None
+            self.worker.job_id = self._active_job_id
+            self.worker.batch_id = _job.batch_id if _job else None
+            self.worker.attempt_id = _job.attempt_id if _job else None
             _w = self.worker
+            self.worker.progress_changed.connect(
+                lambda pct, msg, _w=_w: self._on_progress(pct, msg, _w))
+            self.worker.finished_ok.connect(
+                lambda path, _w=_w: self._on_finished(path, _w))
+            self.worker.failed.connect(
+                lambda msg, _w=_w: self._on_failed(msg, _w))
             self.worker.finished.connect(
                 lambda _w=_w: self._on_worker_thread_finished(_w))
             self._set_running_ui(True)
@@ -1981,15 +1989,35 @@ class PixVerseGenerateDialog(QDialog):
         if getattr(self, "worker", None) is worker:
             self._set_running_ui(False)
 
-    def _on_progress(self, percent, message):
+    def _is_current_worker(self, worker):
+        return worker is None or getattr(self, "worker", None) is worker
+
+    def _on_progress(self, percent, message, worker=None):
+        if not self._is_current_worker(worker):
+            return
         self.progress_bar.setValue(percent)
         self.status_label.setText(message)
 
-    def _on_finished(self, path):
-        # Ignore completion from a stale worker of a previous queue.
-        gen = getattr(getattr(self, "worker", None), "_generation", None)
-        if gen is not None and gen != getattr(self, "_queue_generation", 0):
+    def _on_finished(self, path, worker=None):
+        if not self._is_current_worker(worker):
+            # Stale worker: keep its artifact on its own job, but
+            # never touch current UI or auto-advance.
+            if hasattr(self, "_job_manager") and worker is not None:
+                self._job_manager.complete(
+                    getattr(worker, "job_id", None),
+                    attempt_id=getattr(worker, "attempt_id", None),
+                    output_paths=[path])
+            self.media_generated.emit(path)
             return
+        if hasattr(self, "_job_manager"):
+            _jid = (getattr(worker, "job_id", None)
+                    or getattr(self, "_active_job_id", None))
+            self._job_manager.complete(
+                _jid,
+                attempt_id=getattr(worker, "attempt_id", None),
+                output_paths=[path])
+            if getattr(self, "_active_job_id", None) == _jid:
+                self._active_job_id = None
         self._set_running_ui(False)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
@@ -2042,7 +2070,26 @@ class PixVerseGenerateDialog(QDialog):
                    if hasattr(self, '_job_manager') else 0))
             self._resume_job(nxt.get('job_id'))
 
-    def _on_failed(self, message):
+    def _on_failed(self, message, worker=None):
+        if not self._is_current_worker(worker):
+            if hasattr(self, "_job_manager") and worker is not None:
+                self._job_manager.fail(
+                    getattr(worker, "job_id", None),
+                    attempt_id=getattr(worker, "attempt_id", None),
+                    error=message)
+            return
+        if hasattr(self, "_job_manager"):
+            _jid = (getattr(worker, "job_id", None)
+                    or getattr(self, "_active_job_id", None))
+            self._job_manager.fail(
+                _jid,
+                attempt_id=getattr(worker, "attempt_id", None),
+                error=message)
+            _job = self._job_manager.jobs.get(_jid)
+            if _job is not None:
+                self._pending_queue_item = self._pending_item_for(_job)
+            if getattr(self, "_active_job_id", None) == _jid:
+                self._active_job_id = None
         self._set_running_ui(False)
         self.status_label.setText("Failed: %s" % message)
 

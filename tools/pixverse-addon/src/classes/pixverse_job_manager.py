@@ -133,6 +133,7 @@ class JobManager:
             return False
         job.state = "starting"
         job.error = ""
+        job.new_attempt()
         return True
 
     def mark_running(self, job_id):
@@ -153,6 +154,29 @@ class JobManager:
             self.queue.insert(min(_idx, len(self.queue)), job_id)
         return True
 
+
+    def complete(self, job_id, attempt_id=None, output_paths=None,
+                 task_ids=None):
+        job = self.jobs.get(job_id)
+        if not job:
+            return False
+        if attempt_id is not None and attempt_id != job.attempt_id:
+            return False
+        self.record_result(job_id, task_ids=task_ids,
+                           output_paths=output_paths)
+        job.state = "done"
+        job.error = ""
+        return True
+
+    def fail(self, job_id, attempt_id=None, error=""):
+        job = self.jobs.get(job_id)
+        if not job:
+            return False
+        if attempt_id is not None and attempt_id != job.attempt_id:
+            return False
+        job.state = "failed"
+        job.error = error
+        return True
 
     def pending_count(self):
         return len(self.queue)
