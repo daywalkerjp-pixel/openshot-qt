@@ -344,17 +344,20 @@ class _GenerateWorker(QThread):
         self.request = request
         self.dest_path = dest_path
         self._cancelled = False
+        import threading as _t; self._lock = _t.Lock()
 
     def cancel(self):
-        self._cancelled = True
+        with self._lock:
+            self._cancelled = True
 
     def run(self):
         try:
-            if self._cancelled:
-                self.failed.emit("Cancelled before submit.")
-                return
             self.progress_changed.emit(2, "Submitting...")
-            result = self.client.submit(self.request)
+            with self._lock:
+                if self._cancelled:
+                    self.failed.emit("Cancelled before submit.")
+                    return
+                result = self.client.submit(self.request)
             while True:
                 if self._cancelled:
                     self.failed.emit("Cancelled.")
@@ -369,12 +372,13 @@ class _GenerateWorker(QThread):
                     max(5, result.progress),
                     "Generating... %d%%" % result.progress)
                 time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
-            if self._cancelled:
-                self.failed.emit("Cancelled.")
-                return
             self.progress_changed.emit(96, "Downloading...")
-            os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
-            self.client.download(result, self.dest_path)
+            with self._lock:
+                if self._cancelled:
+                    self.failed.emit("Cancelled.")
+                    return
+                os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
+                self.client.download(result, self.dest_path)
             self.progress_changed.emit(100, "Done.")
             self.finished_ok.emit(self.dest_path)
         except Exception as exc:  # surfaced in the dialog, never swallowed
@@ -1293,6 +1297,7 @@ class PixVerseGenerateDialog(QDialog):
         prompt = srt_to_mv_prompt(text, bpm=bpm)
         if not prompt:
             return False
+        self._cancel_requested = False
         self._last_srt_text = text
         self._last_bpm = bpm
         if source_label == "SRT" and hasattr(self, "ref_audios_edit"):
@@ -1595,6 +1600,13 @@ class PixVerseGenerateDialog(QDialog):
             client = MockPixVerseClient(
                 os.path.join(self.assets_dir, ".pixverse-mock"))
 
+        # Confirmation passed: now consume the pending queue item.
+        pending = getattr(self, "_pending_queue_item", None)
+        if pending is not None and getattr(self, "_queue", None):
+            if self._queue and self._queue[0] is pending:
+                self._queue.pop(0)
+            self._pending_queue_item = None
+        self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = "png" if request.mode == "image" else "mp4"
         dest_path = os.path.join(
@@ -1641,11 +1653,19 @@ class PixVerseGenerateDialog(QDialog):
         self.media_generated.emit(path)
         queue = getattr(self, "_queue", [])
         if queue and not getattr(self, "_cancel_requested", False):
-            nxt = queue.pop(0)
+            nxt = queue[0]
+            self._pending_queue_item = nxt
             if isinstance(nxt, dict):
                 self.prompt_edit.setPlainText(nxt.get("prompt", ""))
                 # Restore snapshotted settings, not current UI values.
                 if nxt.get("model") and hasattr(self, "model_combo"):
+                    if self.model_combo.findText(str(nxt["model"])) < 0:
+                        self._queue.insert(0, nxt)
+                        self.status_label.setText(
+                            "Queued model %s is not available; generation "
+                            "held. Clear the model filter and retry."
+                            % nxt["model"])
+                        return
                     self.model_combo.setCurrentText(str(nxt["model"]))
                 if nxt.get("mode") and hasattr(self, "mode_combo"):
                     idx = self.mode_combo.findData(nxt["mode"])
