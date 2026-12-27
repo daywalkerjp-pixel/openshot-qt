@@ -1703,14 +1703,12 @@ class PixVerseGenerateDialog(QDialog):
                     pass
         # STEP 2: store the full request snapshot in JobManager so later
         # UI changes cannot leak into queued jobs.
-        try:
-            snapshot = self._request(prompt)
-        except Exception:
-            snapshot = dict(item)
+        snapshot = self._request()
+        snapshot.prompt = prompt
         job = self._job_manager.enqueue(snapshot)
         item["job_id"] = job.job_id
         item["batch_id"] = job.batch_id
-        item["request_snapshot"] = job.request_snapshot
+        item["request_snapshot"] = job.request
         return item
 
     def _add_to_queue(self):
