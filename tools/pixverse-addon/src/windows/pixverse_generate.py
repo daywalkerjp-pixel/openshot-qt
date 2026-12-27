@@ -1693,9 +1693,7 @@ class PixVerseGenerateDialog(QDialog):
         if not hasattr(self, "_job_manager"):
             self._job_manager = JobManager()
             self._job_manager.new_batch()
-        job = self._job_manager.enqueue({"prompt": prompt})
-        item = {"prompt": prompt, "original_prompt": prompt,
-                "job_id": job.job_id, "batch_id": job.batch_id}
+        item = {"prompt": prompt, "original_prompt": prompt}
         for attr, key in (("model_combo", "model"), ("mode_combo", "mode")):
             w = getattr(self, attr, None)
             if w is not None:
@@ -1703,6 +1701,16 @@ class PixVerseGenerateDialog(QDialog):
                     item[key] = w.currentData() or w.currentText()
                 except Exception:
                     pass
+        # STEP 2: store the full request snapshot in JobManager so later
+        # UI changes cannot leak into queued jobs.
+        try:
+            snapshot = self._request(prompt)
+        except Exception:
+            snapshot = dict(item)
+        job = self._job_manager.enqueue(snapshot)
+        item["job_id"] = job.job_id
+        item["batch_id"] = job.batch_id
+        item["request_snapshot"] = job.request_snapshot
         return item
 
     def _add_to_queue(self):
