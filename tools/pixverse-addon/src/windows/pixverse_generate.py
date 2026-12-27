@@ -1304,6 +1304,8 @@ class PixVerseGenerateDialog(QDialog):
         self._cancel_requested = False
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
         self._pending_queue_item = None
+        if hasattr(self, '_job_manager'):
+            self._job_manager.new_batch()
         self._last_srt_text = text
         self._last_bpm = bpm
         if source_label == "SRT" and hasattr(self, "ref_audios_edit"):
@@ -1427,6 +1429,8 @@ class PixVerseGenerateDialog(QDialog):
         # so Generate never submits the whole plan as the first shot.
         self._mv_plan_text = plan
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
+        if hasattr(self, '_job_manager'):
+            self._job_manager.new_batch()
         self.prompt_edit.setPlainText(prompts[0])
         self._queue = [self._queue_item(x) for x in prompts[1:]]
         self.status_label.setText(
@@ -1640,9 +1644,12 @@ class PixVerseGenerateDialog(QDialog):
                     and pending.get("job_id") == getattr(
                         self, "_active_job_id", None))
             if same and self._queue and self._queue[0] is pending:
+                if hasattr(self, "_job_manager") and not \
+                        self._job_manager.consume(pending.get("job_id")):
+                    self.status_label.setText(
+                        "JobManager refused the queued job; generation held.")
+                    return
                 self._queue.pop(0)
-                if hasattr(self, "_job_manager"):
-                    self._job_manager.consume(pending.get("job_id"))
                 self._pending_queue_item = None
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")

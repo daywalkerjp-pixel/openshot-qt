@@ -44,8 +44,10 @@ class JobManager:
         return job
 
     def new_batch(self):
-        # Creating a batch does not discard the previous batch's queue.
+        # History is kept in self.jobs; the executable queue is limited
+        # to the current batch.
         self.current_batch = uuid.uuid4().hex
+        self.queue = []
         return self.current_batch
 
     def peek(self):
