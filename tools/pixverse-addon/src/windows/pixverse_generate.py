@@ -1649,11 +1649,7 @@ class PixVerseGenerateDialog(QDialog):
                     and pending.get("job_id") == getattr(
                         self, "_active_job_id", None))
             if same and self._queue and self._queue[0] is pending:
-                if hasattr(self, "_job_manager") and not \
-                        self._job_manager.consume(pending.get("job_id")):
-                    self.status_label.setText(
-                        "JobManager refused the queued job; generation held.")
-                    return
+                self._pending_restore_item = pending
                 self._queue.pop(0)
                 self._pending_queue_item = None
         self._cancel_requested = False

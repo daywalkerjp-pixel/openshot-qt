@@ -97,9 +97,8 @@ class JobManager:
             return False
         if job.batch_id != self.current_batch:
             return False
-        if self.queue and self.queue[0] != job_id:
+        if not self.consume(job_id):
             return False
-        self.consume(job_id)
         job.state = "starting"
         job.error = ""
         return True
