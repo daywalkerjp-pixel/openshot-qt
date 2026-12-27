@@ -1316,7 +1316,8 @@ class PixVerseGenerateDialog(QDialog):
             self._mv_plan_text = prompt
             segs = srt_cue_prompts(text)
             self.prompt_edit.setPlainText(segs[0] if segs else prompt)
-            self._queue = [self._queue_item(x) for x in segs[1:]]
+            for x in segs[1:]:
+                self._queue_item(x)
             self.status_label.setText(
                 "%s loaded: %d segment(s) queued. Generate runs them in order; "
                 "use Continue from last frame between segments."
@@ -1433,7 +1434,8 @@ class PixVerseGenerateDialog(QDialog):
         if hasattr(self, '_job_manager'):
             self._job_manager.new_batch()
         self.prompt_edit.setPlainText(prompts[0])
-        self._queue = [self._queue_item(x) for x in prompts[1:]]
+        for x in prompts[1:]:
+            self._queue_item(x)
         self.status_label.setText(
             "MV Director plan: %d section(s) planned, %d queued. "
             "Review the plan, then Generate runs them in order."
@@ -1735,9 +1737,8 @@ class PixVerseGenerateDialog(QDialog):
 
     def _add_to_queue(self):
         if not hasattr(self, "_queue"):
-            self._queue = []
-        self._queue.append(
-            self._queue_item(self.prompt_edit.toPlainText().strip()))
+            pass
+        self._queue_item(self.prompt_edit.toPlainText().strip())
         self.status_label.setText(
             "Queued %d shot(s). Generate runs them in order."
             % (self._job_manager.pending_count() if hasattr(self, '_job_manager') else len(self._queue)))
