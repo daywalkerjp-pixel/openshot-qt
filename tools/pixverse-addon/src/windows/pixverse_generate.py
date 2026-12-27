@@ -1423,6 +1423,7 @@ class PixVerseGenerateDialog(QDialog):
         # Plan is design text, not a generation prompt: keep it separate
         # so Generate never submits the whole plan as the first shot.
         self._mv_plan_text = plan
+        self._queue_generation = getattr(self, '_queue_generation', 0) + 1
         self.prompt_edit.setPlainText(prompts[0])
         self._queue = [self._queue_item(x) for x in prompts[1:]]
         self.status_label.setText(
@@ -1515,6 +1516,21 @@ class PixVerseGenerateDialog(QDialog):
 
     # -- generation ------------------------------------------------------
     def _on_generate(self):
+        pending = getattr(self, "_pending_queue_item", None)
+        if isinstance(pending, dict) and pending.get("original_prompt") == \
+                self.prompt_edit.toPlainText().strip():
+            # Resuming a held job: restore its saved model/mode first.
+            if pending.get("model") and hasattr(self, "model_combo"):
+                if self.model_combo.findText(str(pending["model"])) < 0:
+                    self.status_label.setText(
+                        "Queued model %s is not available; generation held."
+                        % pending["model"])
+                    return
+                self.model_combo.setCurrentText(str(pending["model"]))
+            if pending.get("mode") and hasattr(self, "mode_combo"):
+                idx = self.mode_combo.findData(pending["mode"])
+                if idx >= 0:
+                    self.mode_combo.setCurrentIndex(idx)
         self._save_settings()
         request = self._request()
         if request.mode == "upscale":
@@ -1607,7 +1623,11 @@ class PixVerseGenerateDialog(QDialog):
         pending = getattr(self, "_pending_queue_item", None)
         if pending is not None and getattr(self, "_queue", None):
             same = (isinstance(pending, dict)
-                    and pending.get("prompt", "") == request.prompt)
+                    and pending.get("job_id")
+                    and pending.get("model") in (None, request.model)
+                    and (pending.get("original_prompt", "") == request.prompt
+                         or request.prompt.endswith(
+                             pending.get("original_prompt", "\0"))))
             if same and self._queue and self._queue[0] is pending:
                 self._queue.pop(0)
                 self._pending_queue_item = None
@@ -1629,7 +1649,9 @@ class PixVerseGenerateDialog(QDialog):
     def _queue_item(self, prompt):
         """Snapshot prompt + current settings so later UI changes do
         not leak into already-queued shots (ChatGPT review 2026-12-27)."""
-        item = {"prompt": prompt}
+        import uuid as _uuid
+        item = {"prompt": prompt, "original_prompt": prompt,
+                "job_id": _uuid.uuid4().hex}
         for attr, key in (("model_combo", "model"), ("mode_combo", "mode")):
             w = getattr(self, attr, None)
             if w is not None:
