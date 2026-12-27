@@ -42,6 +42,8 @@ class JobManager:
         if (batch_id and self.current_batch
                 and batch_id != self.current_batch):
             raise ValueError("batch_id does not match current batch")
+        if self.current_batch is None:
+            self.current_batch = batch_id or uuid.uuid4().hex
         job = Job(request_snapshot, batch_id=batch_id or self.current_batch)
         self.jobs[job.job_id] = job
         self.queue.append(job.job_id)
