@@ -38,6 +38,9 @@ class JobManager:
         self.current_batch = None
 
     def enqueue(self, request_snapshot, batch_id=None):
+        if (batch_id and self.current_batch
+                and batch_id != self.current_batch):
+            raise ValueError("batch_id does not match current batch")
         job = Job(request_snapshot, batch_id=batch_id or self.current_batch)
         self.jobs[job.job_id] = job
         self.queue.append(job.job_id)

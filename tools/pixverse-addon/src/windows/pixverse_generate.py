@@ -1429,6 +1429,7 @@ class PixVerseGenerateDialog(QDialog):
         # so Generate never submits the whole plan as the first shot.
         self._mv_plan_text = plan
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
+        self._pending_queue_item = None
         if hasattr(self, '_job_manager'):
             self._job_manager.new_batch()
         self.prompt_edit.setPlainText(prompts[0])
@@ -1612,6 +1613,8 @@ class PixVerseGenerateDialog(QDialog):
                 "This spends your PixVerse account (Web/CPP) credits."
                 % (request.duration, request.quality, request.model))
             if answer != QMessageBox.Yes:
+                if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
+                    self._job_manager.hold(self._active_job_id, "confirmation declined")
                 self._active_job_id = None
                 return
             client = CliPixVerseClient(
@@ -1629,6 +1632,8 @@ class PixVerseGenerateDialog(QDialog):
                 % (request.duration, request.quality,
                    estimate_credits(request)))
             if answer != QMessageBox.Yes:
+                if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
+                    self._job_manager.hold(self._active_job_id, "confirmation declined")
                 self._active_job_id = None
                 return
             client = PixVerseClient(self.api_key_edit.text().strip())
