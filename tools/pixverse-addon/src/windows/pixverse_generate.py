@@ -1521,6 +1521,9 @@ class PixVerseGenerateDialog(QDialog):
         if isinstance(pending, dict) and pending.get("original_prompt") == \
                 self.prompt_edit.toPlainText().strip():
             self._active_job_id = pending.get("job_id")
+        else:
+            # Generate New: never carry a previous job's id.
+            self._active_job_id = None
             # Resuming a held job: restore its saved model/mode first.
             if pending.get("model") and hasattr(self, "model_combo"):
                 if self.model_combo.findText(str(pending["model"])) < 0:
@@ -1603,6 +1606,7 @@ class PixVerseGenerateDialog(QDialog):
                 "This spends your PixVerse account (Web/CPP) credits."
                 % (request.duration, request.quality, request.model))
             if answer != QMessageBox.Yes:
+                self._active_job_id = None
                 return
             client = CliPixVerseClient(
                 self.cli_path_edit.text().strip() or "pixverse")
@@ -1619,6 +1623,7 @@ class PixVerseGenerateDialog(QDialog):
                 % (request.duration, request.quality,
                    estimate_credits(request)))
             if answer != QMessageBox.Yes:
+                self._active_job_id = None
                 return
             client = PixVerseClient(self.api_key_edit.text().strip())
         else:
