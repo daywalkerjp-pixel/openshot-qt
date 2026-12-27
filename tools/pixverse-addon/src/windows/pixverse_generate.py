@@ -1321,7 +1321,7 @@ class PixVerseGenerateDialog(QDialog):
             self.status_label.setText(
                 "%s loaded: %d segment(s) queued. Generate runs them in order; "
                 "use Continue from last frame between segments."
-                % (source_label, self._job_manager.pending_count() if hasattr(self, '_job_manager') else len(self._queue)))
+                % (source_label, self._job_manager.pending_count() if hasattr(self, '_job_manager') else 0))
             return True
         return False
 
@@ -1404,7 +1404,6 @@ class PixVerseGenerateDialog(QDialog):
                 "Check that the lyrics belong to this song.")
             return
         # Queue is rebuilt from the aligned text, not appended.
-        self._queue = []
         self._load_srt_text(
             aligned,
             "Lyrics aligned %d/%d lines" % (matched, total),
@@ -1441,7 +1440,7 @@ class PixVerseGenerateDialog(QDialog):
             "Review the plan, then Generate runs them in order."
             % (len(prompts),
                self._job_manager.pending_count()
-               if hasattr(self, '_job_manager') else len(self._queue)))
+               if hasattr(self, '_job_manager') else 0))
 
     def _import_srt_prompt(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -1684,10 +1683,6 @@ class PixVerseGenerateDialog(QDialog):
                     "JobManager refused execution; job held.")
                 return
             if 'restore_item' in locals():
-                self._queue = [q for q in getattr(self, "_queue", [])
-                               if not (isinstance(q, dict)
-                                       and q.get("job_id")
-                                       == restore_item.get("job_id"))]
                 self._pending_queue_item = None
         try:
             self.worker = _GenerateWorker(client, request, dest_path, self)
@@ -1703,8 +1698,6 @@ class PixVerseGenerateDialog(QDialog):
                 self._job_manager.fail_start(self._active_job_id, str(exc))
             if 'restore_item' in locals() and restore_item is not None:
                 self._pending_queue_item = restore_item
-                if restore_item not in getattr(self, "_queue", []):
-                    self._queue.insert(0, restore_item)
             self.generate_button.setEnabled(True)
             self.cancel_button.setEnabled(False)
             self.status_label.setText("Worker start failed; job held: %s" % exc)
@@ -1736,12 +1729,10 @@ class PixVerseGenerateDialog(QDialog):
         return item
 
     def _add_to_queue(self):
-        if not hasattr(self, "_queue"):
-            pass
         self._queue_item(self.prompt_edit.toPlainText().strip())
         self.status_label.setText(
             "Queued %d shot(s). Generate runs them in order."
-            % (self._job_manager.pending_count() if hasattr(self, '_job_manager') else len(self._queue)))
+            % (self._job_manager.pending_count() if hasattr(self, '_job_manager') else 0))
 
     def _on_progress(self, percent, message):
         self.progress_bar.setValue(percent)
@@ -1778,11 +1769,7 @@ class PixVerseGenerateDialog(QDialog):
                    "batch_id": _next_job.batch_id,
                    "model": _model,
                    "mode": _mode}
-            self._queue = [nxt] + [q for q in queue
-                                   if not (isinstance(q, dict)
-                                           and q.get("job_id")
-                                           == _next_job.job_id)]
-            queue = self._queue
+            queue = [nxt]
             self._pending_queue_item = nxt
             self._active_job_id = nxt.get('job_id') if isinstance(nxt, dict) else None
             if isinstance(nxt, dict):
