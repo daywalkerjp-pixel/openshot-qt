@@ -97,6 +97,12 @@ class JobManager:
             return False
         job.state = "starting"
         job.error = ""
+        return True
+
+    def mark_running(self, job_id):
+        job = self.jobs.get(job_id)
+        if not job or job.state != "starting":
+            return False
         job.state = "running"
         return True
 
@@ -106,6 +112,6 @@ class JobManager:
             return False
         job.state = "held"
         job.error = error
-        if job_id not in self.queue:
+        if job.batch_id == self.current_batch and job_id not in self.queue:
             self.queue.insert(0, job_id)
         return True

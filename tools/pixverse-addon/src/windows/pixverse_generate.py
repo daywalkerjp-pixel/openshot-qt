@@ -1662,21 +1662,29 @@ class PixVerseGenerateDialog(QDialog):
         dest_path = os.path.join(
             self.assets_dir,
             "pixverse-%s-%s.%s" % (request.model, stamp, ext))
-        self.worker = _GenerateWorker(client, request, dest_path, self)
-        self.worker._generation = getattr(self, '_queue_generation', 0)
-        self.worker.progress_changed.connect(self._on_progress)
-        self.worker.finished_ok.connect(self._on_finished)
-        self.worker.failed.connect(self._on_failed)
-        self.generate_button.setEnabled(False)
-        self.cancel_button.setEnabled(True)
         if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
-            self._job_manager.start(self._active_job_id)
+            if not self._job_manager.start(self._active_job_id):
+                self.status_label.setText(
+                    "JobManager refused execution; job held.")
+                return
         try:
+            self.worker = _GenerateWorker(client, request, dest_path, self)
+            self.worker._generation = getattr(self, '_queue_generation', 0)
+            self.worker.progress_changed.connect(self._on_progress)
+            self.worker.finished_ok.connect(self._on_finished)
+            self.worker.failed.connect(self._on_failed)
+            self.generate_button.setEnabled(False)
+            self.cancel_button.setEnabled(True)
             self.worker.start()
         except Exception as exc:
             if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
                 self._job_manager.fail_start(self._active_job_id, str(exc))
-            raise
+            self.generate_button.setEnabled(True)
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText("Worker start failed; job held: %s" % exc)
+            return
+        if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
+            self._job_manager.mark_running(self._active_job_id)
 
     def _queue_item(self, prompt):
         """Snapshot prompt + current settings so later UI changes do
