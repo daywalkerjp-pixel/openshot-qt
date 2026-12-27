@@ -1316,6 +1316,8 @@ class PixVerseGenerateDialog(QDialog):
         self._cancel_requested = False
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
         self._pending_queue_item = None
+        self._duplicate_draft = False
+        self._duplicate_model_unavailable = None
         if hasattr(self, '_job_manager'):
             self._job_manager.new_batch()
         self._last_srt_text = text
@@ -1442,6 +1444,8 @@ class PixVerseGenerateDialog(QDialog):
         self._mv_plan_text = plan
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
         self._pending_queue_item = None
+        self._duplicate_draft = False
+        self._duplicate_model_unavailable = None
         if hasattr(self, '_job_manager'):
             self._job_manager.new_batch()
         self.prompt_edit.setPlainText(prompts[0])
@@ -1563,9 +1567,22 @@ class PixVerseGenerateDialog(QDialog):
             return self._resume_job(job_id)
         if getattr(self, "_duplicate_draft", False):
             # Confirming a duplicate draft is always Generate New,
-            # regardless of any queued head job.
-            self._duplicate_draft = False
-            return self._generate_new()
+            # regardless of any queued head job. Keep the draft
+            # state until registration succeeds so a validation
+            # failure can be fixed and retried as Generate New.
+            if getattr(self, "_duplicate_model_unavailable", None):
+                _cur = (self.model_combo.currentText()
+                        if hasattr(self, "model_combo") else None)
+                if _cur == getattr(self, "_duplicate_ui_model", None):
+                    self.status_label.setText(
+                        "Saved model %s is not available. Choose an "
+                        "alternative model, then Generate."
+                        % self._duplicate_model_unavailable)
+                    return
+                self._duplicate_model_unavailable = None
+            if self._generate_new():
+                self._duplicate_draft = False
+            return
         if hasattr(self, "_job_manager"):
             _head = self._job_manager.next_pending()
             if _head is not None and _head.state == "queued":
@@ -1578,28 +1595,34 @@ class PixVerseGenerateDialog(QDialog):
 
     def _generate_new(self):
         """Register a new job from current UI settings and run it."""
+        if self._worker_running():
+            self.status_label.setText(
+                "A generation is already running; wait for it to "
+                "finish before starting another.")
+            return False
         self._save_settings()
         snapshot = self._request()
         if snapshot.mode != "upscale" and not snapshot.prompt:
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
-            return
+            return False
         if snapshot.mode in ("edit", "upscale") \
                 and not snapshot.source_video:
             QMessageBox.warning(
                 self, "Source video required",
                 "Choose a source video first.")
-            return
+            return False
         if snapshot.mode == "transition" and len(
                 snapshot.reference_images or []) != 2:
             QMessageBox.warning(
                 self, "Two frames required",
                 "Transition needs exactly two images: "
                 "first frame, then last frame.")
-            return
+            return False
         manager = self._ensure_job_manager()
         job = manager.enqueue(snapshot)
-        return self._run_job(job.job_id, allow_out_of_order=True)
+        self._run_job(job.job_id, allow_out_of_order=True)
+        return True
 
     def _resume_job(self, job_id):
         """Run exactly this job from its saved request."""
@@ -1661,7 +1684,18 @@ class PixVerseGenerateDialog(QDialog):
                 w = getattr(self, name, None)
                 if w is not None:
                     w.setText(value or "")
+            _model_ok = True
+            if draft.get("model") and hasattr(self, "model_combo"):
+                _model_ok = self.model_combo.findText(
+                    str(draft["model"])) >= 0
             _set_combo("model_combo", draft.get("model"))
+            if not _model_ok:
+                self._duplicate_model_unavailable = draft.get("model")
+                self._duplicate_ui_model = (
+                    self.model_combo.currentText()
+                    if hasattr(self, "model_combo") else None)
+            else:
+                self._duplicate_model_unavailable = None
             _set_combo("mode_combo", draft.get("mode"), by_data=True)
             _set_combo("aspect_combo", draft.get("aspect_ratio"))
             _set_combo("quality_combo", draft.get("quality"))
@@ -1685,19 +1719,23 @@ class PixVerseGenerateDialog(QDialog):
             if hasattr(self, "reference_list"):
                 self.reference_list.clear()
                 self._add_references(_refs)
-        self.status_label.setText(
-            "Duplicated as draft. Edit model/Seed, then Generate "
-            "creates a new job; the original is unchanged.")
+        if getattr(self, "_duplicate_model_unavailable", None):
+            self.status_label.setText(
+                "Duplicated as draft, but saved model %s is not "
+                "available. Choose an alternative model, then "
+                "Generate; the original is unchanged."
+                % self._duplicate_model_unavailable)
+        else:
+            self.status_label.setText(
+                "Duplicated as draft. Edit model/Seed, then Generate "
+                "creates a new job; the original is unchanged.")
         return draft
 
     def _worker_running(self):
-        if getattr(self, "_generation_running", False):
-            return True
-        worker = getattr(self, "worker", None)
-        try:
-            return bool(worker is not None and worker.isRunning())
-        except Exception:
-            return False
+        # Own lifecycle flag only: finished_ok is emitted inside
+        # QThread.run(), so isRunning() may still be True while the
+        # completion handler auto-advances to the next job.
+        return bool(getattr(self, "_generation_running", False))
 
     def _set_running_ui(self, running):
         self._generation_running = running
@@ -1831,6 +1869,9 @@ class PixVerseGenerateDialog(QDialog):
                 QMessageBox.warning(self, "API key required",
                                     "Enter a PixVerse API key, or use "
                                     "mock mode.")
+                manager.hold(job_id, "API key not set")
+                self._pending_queue_item = self._pending_item_for(job)
+                self._active_job_id = None
                 return
             answer = QMessageBox.question(
                 self, "Confirm generation",
@@ -1886,6 +1927,9 @@ class PixVerseGenerateDialog(QDialog):
             self.worker.progress_changed.connect(self._on_progress)
             self.worker.finished_ok.connect(self._on_finished)
             self.worker.failed.connect(self._on_failed)
+            _w = self.worker
+            self.worker.finished.connect(
+                lambda _w=_w: self._on_worker_thread_finished(_w))
             self._set_running_ui(True)
             self.worker.start()
         except Exception as exc:
@@ -1927,6 +1971,12 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText(
             "Queued %d shot(s). Generate runs them in order."
             % (self._job_manager.pending_count() if hasattr(self, '_job_manager') else 0))
+
+    def _on_worker_thread_finished(self, worker):
+        # Only the current worker may clear the running state; a
+        # stale thread finishing after auto-advance must not.
+        if getattr(self, "worker", None) is worker:
+            self._set_running_ui(False)
 
     def _on_progress(self, percent, message):
         self.progress_bar.setValue(percent)
