@@ -1666,13 +1666,10 @@ class PixVerseGenerateDialog(QDialog):
 
         # Confirmation passed: now consume the pending queue item.
         pending = getattr(self, "_pending_queue_item", None)
-        if pending is not None and getattr(self, "_queue", None):
-            same = (isinstance(pending, dict)
-                    and pending.get("job_id")
-                    and pending.get("job_id") == getattr(
-                        self, "_active_job_id", None))
-            if same and self._queue and self._queue[0] is pending:
-                restore_item = pending
+        if isinstance(pending, dict) and pending.get("job_id") and \
+                pending.get("job_id") == getattr(
+                    self, "_active_job_id", None):
+            restore_item = pending
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = "png" if request.mode == "image" else "mp4"
@@ -1684,8 +1681,11 @@ class PixVerseGenerateDialog(QDialog):
                 self.status_label.setText(
                     "JobManager refused execution; job held.")
                 return
-            if 'restore_item' in locals() and self._queue and self._queue[0] is restore_item:
-                self._queue.pop(0)
+            if 'restore_item' in locals():
+                self._queue = [q for q in getattr(self, "_queue", [])
+                               if not (isinstance(q, dict)
+                                       and q.get("job_id")
+                                       == restore_item.get("job_id"))]
                 self._pending_queue_item = None
         try:
             self.worker = _GenerateWorker(client, request, dest_path, self)
