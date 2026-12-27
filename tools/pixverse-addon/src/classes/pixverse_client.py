@@ -49,6 +49,7 @@ class GenerationRequest:
     source_video: str = ""
     reference_videos: list = None
     reference_audios: list = None
+    transparent_background: bool = False
 
 
 @dataclass

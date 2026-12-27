@@ -1288,11 +1288,10 @@ class PixVerseGenerateDialog(QDialog):
         self._last_bpm = bpm
         prompt = srt_to_mv_prompt(text, bpm=bpm)
         if prompt:
-            self.prompt_edit.setPlainText(prompt)
-            if not hasattr(self, "_queue"):
-                self._queue = []
-            for seg in srt_cue_prompts(text):
-                self._queue.append(seg)
+            self._mv_plan_text = prompt
+            segs = srt_cue_prompts(text)
+            self.prompt_edit.setPlainText(segs[0] if segs else prompt)
+            self._queue = [self._queue_item(x) for x in segs[1:]]
             self.status_label.setText(
                 "%s loaded: %d segment(s) queued. Generate runs them in order; "
                 "use Continue from last frame between segments."
@@ -1401,8 +1400,11 @@ class PixVerseGenerateDialog(QDialog):
         if not prompts:
             QMessageBox.warning(self, "MV Director", "No cues to plan.")
             return
-        self.prompt_edit.setPlainText(plan)
-        self._queue = list(prompts)
+        # Plan is design text, not a generation prompt: keep it separate
+        # so Generate never submits the whole plan as the first shot.
+        self._mv_plan_text = plan
+        self.prompt_edit.setPlainText(prompts[0])
+        self._queue = [self._queue_item(x) for x in prompts[1:]]
         self.status_label.setText(
             "MV Director plan: %d section(s) queued. Review the plan, "
             "then Generate runs them in order." % len(prompts))
@@ -1417,19 +1419,7 @@ class PixVerseGenerateDialog(QDialog):
         except Exception as exc:
             QMessageBox.warning(self, "SRT", str(exc))
             return
-        prompt = srt_to_mv_prompt(text)
-        if prompt:
-            self.prompt_edit.setPlainText(prompt)
-            # Also queue one prompt per cue so each segment can be
-            # generated in order, continuing from the previous
-            # segment's last frame for visual continuity.
-            if not hasattr(self, "_queue"):
-                self._queue = []
-            for seg in srt_cue_prompts(text):
-                self._queue.append(seg)
-            self.status_label.setText(
-                "SRT loaded: %d segment(s) queued. Generate runs them in order; "
-                "use Continue from last frame between segments." % len(self._queue))
+        self._load_srt_text(text, "SRT")
 
     def _on_history_picked(self, _index):
         text = self.history_combo.currentData() or ""
@@ -1606,10 +1596,24 @@ class PixVerseGenerateDialog(QDialog):
         self.cancel_button.setEnabled(True)
         self.worker.start()
 
+    def _queue_item(self, prompt):
+        """Snapshot prompt + current settings so later UI changes do
+        not leak into already-queued shots (ChatGPT review 2026-12-27)."""
+        item = {"prompt": prompt}
+        for attr, key in (("model_combo", "model"), ("mode_combo", "mode")):
+            w = getattr(self, attr, None)
+            if w is not None:
+                try:
+                    item[key] = w.currentData() or w.currentText()
+                except Exception:
+                    pass
+        return item
+
     def _add_to_queue(self):
         if not hasattr(self, "_queue"):
             self._queue = []
-        self._queue.append(self.prompt_edit.toPlainText().strip())
+        self._queue.append(
+            self._queue_item(self.prompt_edit.toPlainText().strip()))
         self.status_label.setText(
             "Queued %d shot(s). Generate runs them in order."
             % len(self._queue))
@@ -1625,7 +1629,9 @@ class PixVerseGenerateDialog(QDialog):
         self.media_generated.emit(path)
         queue = getattr(self, "_queue", [])
         if queue:
-            self.prompt_edit.setPlainText(queue.pop(0))
+            nxt = queue.pop(0)
+            self.prompt_edit.setPlainText(
+                nxt.get("prompt", "") if isinstance(nxt, dict) else nxt)
             self.status_label.setText(
                 "Imported. Running next queued shot (%d left)."
                 % len(queue))
