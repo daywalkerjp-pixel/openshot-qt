@@ -1649,9 +1649,7 @@ class PixVerseGenerateDialog(QDialog):
                     and pending.get("job_id") == getattr(
                         self, "_active_job_id", None))
             if same and self._queue and self._queue[0] is pending:
-                self._pending_restore_item = pending
-                self._queue.pop(0)
-                self._pending_queue_item = None
+                restore_item = pending
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = "png" if request.mode == "image" else "mp4"
@@ -1663,6 +1661,9 @@ class PixVerseGenerateDialog(QDialog):
                 self.status_label.setText(
                     "JobManager refused execution; job held.")
                 return
+            if 'restore_item' in locals() and self._queue and self._queue[0] is restore_item:
+                self._queue.pop(0)
+                self._pending_queue_item = None
         try:
             self.worker = _GenerateWorker(client, request, dest_path, self)
             self.worker._generation = getattr(self, '_queue_generation', 0)
@@ -1675,10 +1676,10 @@ class PixVerseGenerateDialog(QDialog):
         except Exception as exc:
             if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
                 self._job_manager.fail_start(self._active_job_id, str(exc))
-            if getattr(self, "_pending_restore_item", None) is not None:
-                self._pending_queue_item = self._pending_restore_item
-                if self._pending_queue_item not in getattr(self, "_queue", []):
-                    self._queue.insert(0, self._pending_queue_item)
+            if 'restore_item' in locals() and restore_item is not None:
+                self._pending_queue_item = restore_item
+                if restore_item not in getattr(self, "_queue", []):
+                    self._queue.insert(0, restore_item)
             self.generate_button.setEnabled(True)
             self.cancel_button.setEnabled(False)
             self.status_label.setText("Worker start failed; job held: %s" % exc)
