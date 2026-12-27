@@ -1818,6 +1818,9 @@ class PixVerseGenerateDialog(QDialog):
                 self, "Reference image required",
                 "%s is image-to-video only; "
                 "choose a reference image." % request.model)
+            manager.hold(job_id, "reference image required")
+            self._pending_queue_item = self._pending_item_for(job)
+            self._active_job_id = None
             return
         # Snap duration to the model's allowed values (e.g. Veo
         # only allows 4/6/8s) before spending anything.
