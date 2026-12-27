@@ -1754,8 +1754,8 @@ class PixVerseGenerateDialog(QDialog):
         # the UI list is only a display cache.
         _next_job = (self._job_manager.next_pending()
                      if hasattr(self, "_job_manager") else None)
-        if _next_job is not None and not getattr(
-                self, "_cancel_requested", False):
+        if (_next_job is not None and _next_job.state == "queued"
+                and not getattr(self, "_cancel_requested", False)):
             _req = _next_job.request
             if isinstance(_req, dict):
                 _prompt = _req.get("prompt", "")
@@ -1787,6 +1787,10 @@ class PixVerseGenerateDialog(QDialog):
                             "Queued model %s is not available; generation "
                             "held. Clear the model filter and retry."
                             % nxt["model"])
+                        if hasattr(self, "_job_manager"):
+                            self._job_manager.hold(
+                                nxt.get("job_id"),
+                                "queued model not available")
                         return
                     self.model_combo.setCurrentText(str(nxt["model"]))
                 if nxt.get("mode") and hasattr(self, "mode_combo"):
