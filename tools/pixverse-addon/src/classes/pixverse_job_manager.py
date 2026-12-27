@@ -112,14 +112,23 @@ class JobManager:
         job.error = error
         return True
 
-    def start(self, job_id):
-        """queued/held -> starting -> running; clears held reason."""
+    def start(self, job_id, allow_out_of_order=False):
+        """queued/held -> starting -> running; clears held reason.
+
+        By default only the queue head may start. An explicit
+        Generate New may start its own job out of order without
+        changing the order or state of existing jobs.
+        """
         job = self.jobs.get(job_id)
         if not job or job.state not in ("queued", "held"):
             return False
         if job.batch_id != self.current_batch:
             return False
-        if not self.consume(job_id):
+        if allow_out_of_order:
+            if job_id not in self.queue:
+                return False
+            self.queue.remove(job_id)
+        elif not self.consume(job_id):
             return False
         job.state = "starting"
         job.error = ""

@@ -889,6 +889,18 @@ class PixVerseGenerateDialog(QDialog):
             "after Generate")
         self.queue_button.clicked.connect(self._add_to_queue)
         row.addWidget(self.queue_button)
+        self.duplicate_button = QPushButton("Duplicate")
+        self.duplicate_button.setToolTip(
+            "Copy the held/queued job settings into the editor as a "
+            "draft; edit model/Seed, then Generate creates a new job")
+        self.duplicate_button.clicked.connect(
+            lambda: self._duplicate_job())
+        row.addWidget(self.duplicate_button)
+        self.resume_button = QPushButton("Resume held")
+        self.resume_button.setToolTip(
+            "Resume the held job with its saved settings")
+        self.resume_button.clicked.connect(self._resume_held)
+        row.addWidget(self.resume_button)
         self.generate_button = QPushButton("Generate")
         self.generate_button.clicked.connect(self._on_generate)
         row.addWidget(self.generate_button)
@@ -1316,8 +1328,8 @@ class PixVerseGenerateDialog(QDialog):
             self._mv_plan_text = prompt
             segs = srt_cue_prompts(text)
             self.prompt_edit.setPlainText(segs[0] if segs else prompt)
-            for x in segs[1:]:
-                self._queue_item(x)
+            _items = [self._queue_item(x) for x in segs]
+            self._pending_queue_item = _items[0] if _items else None
             self.status_label.setText(
                 "%s loaded: %d segment(s) queued. Generate runs them in order; "
                 "use Continue from last frame between segments."
@@ -1433,8 +1445,8 @@ class PixVerseGenerateDialog(QDialog):
         if hasattr(self, '_job_manager'):
             self._job_manager.new_batch()
         self.prompt_edit.setPlainText(prompts[0])
-        for x in prompts[1:]:
-            self._queue_item(x)
+        _items = [self._queue_item(x) for x in prompts]
+        self._pending_queue_item = _items[0] if _items else None
         self.status_label.setText(
             "MV Director plan: %d section(s) planned, %d queued. "
             "Review the plan, then Generate runs them in order."
@@ -1527,52 +1539,143 @@ class PixVerseGenerateDialog(QDialog):
             self._add_references(paths)
 
     # -- generation ------------------------------------------------------
-    def _on_generate(self):
+    def _ensure_job_manager(self):
+        if not hasattr(self, "_job_manager"):
+            self._job_manager = JobManager()
+        return self._job_manager
+
+    def _pending_item_for(self, job):
+        _req = job.request if isinstance(job.request, dict) else {}
+        return {"prompt": _req.get("prompt", ""),
+                "original_prompt": _req.get("prompt", ""),
+                "job_id": job.job_id, "batch_id": job.batch_id,
+                "model": _req.get("model"), "mode": _req.get("mode")}
+
+    def _on_generate(self, job_id=None):
+        """Generate button: explicit intent only, never prompt text.
+
+        A queued head job set by SRT/MV load runs as-is. Otherwise
+        this is Generate New from current UI settings, even when a
+        held job with the same prompt exists (comparison generation);
+        the held job keeps its settings and queue position.
+        """
+        if job_id:
+            return self._resume_job(job_id)
         pending = getattr(self, "_pending_queue_item", None)
-        if isinstance(pending, dict) and pending.get("original_prompt") == \
-                self.prompt_edit.toPlainText().strip():
-            self._active_job_id = pending.get("job_id")
-            # Resuming a held job: restore its saved model/mode first.
-            if pending.get("model") and hasattr(self, "model_combo"):
-                if self.model_combo.findText(str(pending["model"])) < 0:
-                    self.status_label.setText(
-                        "Queued model %s is not available; generation held."
-                        % pending["model"])
-                    if hasattr(self, "_job_manager"):
-                        self._job_manager.hold(
-                            self._active_job_id, "model unavailable")
-                    return
-                self.model_combo.setCurrentText(str(pending["model"]))
-            if pending.get("mode") and hasattr(self, "mode_combo"):
-                idx = self.mode_combo.findData(pending["mode"])
-                if idx < 0:
-                    self.status_label.setText(
-                        "Queued mode %s is not available; generation held."
-                        % pending["mode"])
-                    if hasattr(self, "_job_manager"):
-                        self._job_manager.hold(
-                            self._active_job_id, "mode unavailable")
-                    return
-                self.mode_combo.setCurrentIndex(idx)
-        else:
-            # Generate New: never carry a previous job's id.
-            self._active_job_id = None
+        if isinstance(pending, dict) and pending.get("job_id") \
+                and hasattr(self, "_job_manager"):
+            _job = self._job_manager.jobs.get(pending["job_id"])
+            if _job is not None and _job.state == "queued" \
+                    and self._job_manager.next_pending() is _job:
+                return self._resume_job(_job.job_id)
+        return self._generate_new()
+
+    def _generate_new(self):
+        """Register a new job from current UI settings and run it."""
         self._save_settings()
-        request = None
-        if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
-            _job = self._job_manager.jobs.get(self._active_job_id)
-            if _job is not None and _job.batch_id == self._job_manager.current_batch:
-                import copy as _copy
-                _saved = _copy.deepcopy(_job.request)
-                request = (_saved if isinstance(_saved, GenerationRequest)
-                           else GenerationRequest(**_saved))
-        if request is None:
-            if getattr(self, "_active_job_id", None):
+        snapshot = self._request()
+        if snapshot.mode != "upscale" and not snapshot.prompt:
+            QMessageBox.warning(self, "Prompt required",
+                                "Enter a prompt first.")
+            return
+        manager = self._ensure_job_manager()
+        job = manager.enqueue(snapshot)
+        return self._run_job(job.job_id, allow_out_of_order=True)
+
+    def _resume_job(self, job_id):
+        """Run exactly this job from its saved request."""
+        return self._run_job(job_id)
+
+    def _resume_held(self):
+        manager = getattr(self, "_job_manager", None)
+        job = manager.next_pending() if manager else None
+        if job is None or job.state != "held":
+            self.status_label.setText("No held job to resume.")
+            return
+        self._pending_queue_item = self._pending_item_for(job)
+        return self._resume_job(job.job_id)
+
+    def _duplicate_job(self, job_id=None):
+        """Copy a job's settings into the editor as an editable draft.
+
+        Nothing is registered until Generate creates the new job, so
+        the source job, its settings and the queue order are intact.
+        """
+        manager = getattr(self, "_job_manager", None)
+        if manager is None:
+            self.status_label.setText("No job to duplicate.")
+            return None
+        if not job_id:
+            pending = getattr(self, "_pending_queue_item", None)
+            job_id = (pending.get("job_id")
+                      if isinstance(pending, dict) else None)
+        if not job_id:
+            _next = manager.next_pending()
+            job_id = _next.job_id if _next else None
+        job = manager.jobs.get(job_id) if job_id else None
+        if job is None:
+            self.status_label.setText("No job to duplicate.")
+            return None
+        import copy as _copy
+        draft = _copy.deepcopy(job.request)
+        self._duplicate_source_job_id = job.job_id
+        if isinstance(draft, dict):
+            self.prompt_edit.setPlainText(draft.get("prompt", ""))
+            if draft.get("model") and hasattr(self, "model_combo") \
+                    and self.model_combo.findText(
+                        str(draft["model"])) >= 0:
+                self.model_combo.setCurrentText(str(draft["model"]))
+            if draft.get("mode") and hasattr(self, "mode_combo"):
+                _idx = self.mode_combo.findData(draft["mode"])
+                if _idx >= 0:
+                    self.mode_combo.setCurrentIndex(_idx)
+            if draft.get("seed") is not None \
+                    and hasattr(self, "seed_spin"):
+                self.seed_spin.setValue(int(draft["seed"]))
+        self.status_label.setText(
+            "Duplicated as draft. Edit model/Seed, then Generate "
+            "creates a new job; the original is unchanged.")
+        return draft
+
+    def _run_job(self, job_id, allow_out_of_order=False):
+        manager = self._ensure_job_manager()
+        job = manager.jobs.get(job_id)
+        if job is None or job.batch_id != manager.current_batch:
+            self.status_label.setText(
+                "Queued job is missing or belongs to an old batch; "
+                "generation held.")
+            return
+        self._active_job_id = job_id
+        self._run_allow_out_of_order = allow_out_of_order
+        _saved_req = job.request if isinstance(job.request, dict) else {}
+        # Restore saved model/mode in the UI; unavailable = hold.
+        if _saved_req.get("model") and hasattr(self, "model_combo"):
+            if self.model_combo.findText(
+                    str(_saved_req["model"])) < 0:
                 self.status_label.setText(
-                    "Queued job is missing or belongs to an old batch; "
-                    "generation held.")
+                    "Queued model %s is not available; generation held."
+                    % _saved_req["model"])
+                manager.hold(job_id, "model unavailable")
+                self._pending_queue_item = self._pending_item_for(job)
+                self._active_job_id = None
                 return
-            request = self._request()
+            self.model_combo.setCurrentText(str(_saved_req["model"]))
+        if _saved_req.get("mode") and hasattr(self, "mode_combo"):
+            idx = self.mode_combo.findData(_saved_req["mode"])
+            if idx < 0:
+                self.status_label.setText(
+                    "Queued mode %s is not available; generation held."
+                    % _saved_req["mode"])
+                manager.hold(job_id, "mode unavailable")
+                self._pending_queue_item = self._pending_item_for(job)
+                self._active_job_id = None
+                return
+            self.mode_combo.setCurrentIndex(idx)
+        self._save_settings()
+        import copy as _copy
+        _saved = _copy.deepcopy(job.request)
+        request = (_saved if isinstance(_saved, GenerationRequest)
+                   else GenerationRequest(**_saved))
         if request.mode == "upscale":
             if not request.source_video:
                 QMessageBox.warning(
@@ -1639,6 +1742,9 @@ class PixVerseGenerateDialog(QDialog):
             if answer != QMessageBox.Yes:
                 if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
                     self._job_manager.hold(self._active_job_id, "confirmation declined")
+                    _held = self._job_manager.jobs.get(self._active_job_id)
+                    if _held is not None:
+                        self._pending_queue_item = self._pending_item_for(_held)
                 self._active_job_id = None
                 return
             client = CliPixVerseClient(
@@ -1658,6 +1764,9 @@ class PixVerseGenerateDialog(QDialog):
             if answer != QMessageBox.Yes:
                 if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
                     self._job_manager.hold(self._active_job_id, "confirmation declined")
+                    _held = self._job_manager.jobs.get(self._active_job_id)
+                    if _held is not None:
+                        self._pending_queue_item = self._pending_item_for(_held)
                 self._active_job_id = None
                 return
             client = PixVerseClient(self.api_key_edit.text().strip())
@@ -1671,11 +1780,11 @@ class PixVerseGenerateDialog(QDialog):
                 self._active_job_id, request.prompt,
                 effective_request=request.__dict__)
         # Now consume the pending queue item.
-        pending = getattr(self, "_pending_queue_item", None)
-        if isinstance(pending, dict) and pending.get("job_id") and \
-                pending.get("job_id") == getattr(
-                    self, "_active_job_id", None):
-            restore_item = pending
+        _active = self._job_manager.jobs.get(
+            getattr(self, "_active_job_id", None)) \
+            if hasattr(self, "_job_manager") else None
+        if _active is not None:
+            restore_item = self._pending_item_for(_active)
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
         ext = "png" if request.mode == "image" else "mp4"
@@ -1683,11 +1792,16 @@ class PixVerseGenerateDialog(QDialog):
             self.assets_dir,
             "pixverse-%s-%s.%s" % (request.model, stamp, ext))
         if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
-            if not self._job_manager.start(self._active_job_id):
+            if not self._job_manager.start(
+                    self._active_job_id,
+                    allow_out_of_order=getattr(
+                        self, "_run_allow_out_of_order", False)):
                 self.status_label.setText(
                     "JobManager refused execution; job held.")
                 return
-            if 'restore_item' in locals():
+            _pending = getattr(self, "_pending_queue_item", None)
+            if isinstance(_pending, dict) and _pending.get("job_id") \
+                    == self._active_job_id:
                 self._pending_queue_item = None
         try:
             self.worker = _GenerateWorker(client, request, dest_path, self)
@@ -1799,7 +1913,7 @@ class PixVerseGenerateDialog(QDialog):
                 "Imported. Running next queued shot (%d left)."
                 % (self._job_manager.pending_count()
                    if hasattr(self, '_job_manager') else 0))
-            self._on_generate()
+            self._resume_job(nxt.get('job_id'))
 
     def _on_failed(self, message):
         self.generate_button.setEnabled(True)
