@@ -1537,6 +1537,9 @@ class PixVerseGenerateDialog(QDialog):
                     self.status_label.setText(
                         "Queued model %s is not available; generation held."
                         % pending["model"])
+                    if hasattr(self, "_job_manager"):
+                        self._job_manager.hold(
+                            self._active_job_id, "model unavailable")
                     return
                 self.model_combo.setCurrentText(str(pending["model"]))
             if pending.get("mode") and hasattr(self, "mode_combo"):
@@ -1545,6 +1548,9 @@ class PixVerseGenerateDialog(QDialog):
                     self.status_label.setText(
                         "Queued mode %s is not available; generation held."
                         % pending["mode"])
+                    if hasattr(self, "_job_manager"):
+                        self._job_manager.hold(
+                            self._active_job_id, "mode unavailable")
                     return
                 self.mode_combo.setCurrentIndex(idx)
         else:
