@@ -67,18 +67,19 @@ except ImportError:  # standalone prototype/demo
 
 try:
     from qt_api import (QAbstractItemView, QColor, QFont, QImage,
-                        QListWidget, QListWidgetItem, QPainter, QSize)
+                        QListWidget, QListWidgetItem, QPainter,
+                        QScrollArea, QSize)
 except Exception:
     try:
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QColor, QFont, QImage, QPainter
         from PySide6.QtWidgets import (QAbstractItemView, QListWidget,
-                                       QListWidgetItem)
+                                       QListWidgetItem, QScrollArea)
     except ImportError:
         from PyQt5.QtCore import QSize
         from PyQt5.QtGui import QColor, QFont, QImage, QPainter
         from PyQt5.QtWidgets import (QAbstractItemView, QListWidget,
-                                     QListWidgetItem)
+                                     QListWidgetItem, QScrollArea)
 
 
 
@@ -534,7 +535,7 @@ class PixVerseGenerateDialog(QDialog):
         self._all_models = list(MODEL_CONSTRAINTS)
         self._caps_worker = None
         self.setWindowTitle("Generate Video with PixVerse")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(480)
         self._build_ui()
         self._restore_settings()
         self._on_mode_changed()
@@ -555,7 +556,30 @@ class PixVerseGenerateDialog(QDialog):
         return pixmap
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        # Scrollable content so small screens (e.g. 10-inch laptops)
+        # can always reach the bottom controls.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        self._scroll_area = scroll
+        try:
+            from qt_api import QApplication
+        except Exception:
+            try:
+                from PySide6.QtWidgets import QApplication
+            except ImportError:
+                from PyQt5.QtWidgets import QApplication
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            self.resize(min(640, avail.width() - 20),
+                        min(900, avail.height() - 40))
 
         # Brand header: this dialog is PixVerse-specific by design --
         # through the PixVerse CLI it also reaches the third-party
