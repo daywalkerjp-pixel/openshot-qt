@@ -162,6 +162,8 @@ class JobManager:
             return False
         if attempt_id is not None and attempt_id != job.attempt_id:
             return False
+        if job.state not in ("starting", "running"):
+            return False
         self.record_result(job_id, task_ids=task_ids,
                            output_paths=output_paths)
         job.state = "done"
@@ -173,6 +175,8 @@ class JobManager:
         if not job:
             return False
         if attempt_id is not None and attempt_id != job.attempt_id:
+            return False
+        if job.state not in ("starting", "running"):
             return False
         job.state = "failed"
         job.error = error

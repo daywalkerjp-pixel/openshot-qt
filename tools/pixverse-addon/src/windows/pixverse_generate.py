@@ -1990,7 +1990,23 @@ class PixVerseGenerateDialog(QDialog):
             self._set_running_ui(False)
 
     def _is_current_worker(self, worker):
-        return worker is None or getattr(self, "worker", None) is worker
+        if worker is None:
+            return True
+        if getattr(self, "worker", None) is not worker:
+            return False
+        manager = getattr(self, "_job_manager", None)
+        if manager is None:
+            return True
+        # Physical identity is not enough: the worker must belong
+        # to the current batch and the job's current attempt.
+        if getattr(worker, "batch_id", None) is not None and \
+                worker.batch_id != manager.current_batch:
+            return False
+        job = manager.jobs.get(getattr(worker, "job_id", None))
+        if job is not None and getattr(worker, "attempt_id", None) \
+                is not None and worker.attempt_id != job.attempt_id:
+            return False
+        return True
 
     def _on_progress(self, percent, message, worker=None):
         if not self._is_current_worker(worker):
@@ -2000,22 +2016,29 @@ class PixVerseGenerateDialog(QDialog):
 
     def _on_finished(self, path, worker=None):
         if not self._is_current_worker(worker):
-            # Stale worker: keep its artifact on its own job, but
-            # never touch current UI or auto-advance.
+            # Stale/old-batch worker: keep its artifact on its own
+            # job, clear physical running state if it is the
+            # physical worker, but never touch current batch UI
+            # or auto-advance. Duplicate notices are dropped.
+            _accepted = False
             if hasattr(self, "_job_manager") and worker is not None:
-                self._job_manager.complete(
+                _accepted = self._job_manager.complete(
                     getattr(worker, "job_id", None),
                     attempt_id=getattr(worker, "attempt_id", None),
                     output_paths=[path])
-            self.media_generated.emit(path)
+            if getattr(self, "worker", None) is worker:
+                self._set_running_ui(False)
+            if _accepted:
+                self.media_generated.emit(path)
             return
         if hasattr(self, "_job_manager"):
             _jid = (getattr(worker, "job_id", None)
                     or getattr(self, "_active_job_id", None))
-            self._job_manager.complete(
-                _jid,
-                attempt_id=getattr(worker, "attempt_id", None),
-                output_paths=[path])
+            if not self._job_manager.complete(
+                    _jid,
+                    attempt_id=getattr(worker, "attempt_id", None),
+                    output_paths=[path]):
+                return
             if getattr(self, "_active_job_id", None) == _jid:
                 self._active_job_id = None
         self._set_running_ui(False)
@@ -2077,14 +2100,17 @@ class PixVerseGenerateDialog(QDialog):
                     getattr(worker, "job_id", None),
                     attempt_id=getattr(worker, "attempt_id", None),
                     error=message)
+            if getattr(self, "worker", None) is worker:
+                self._set_running_ui(False)
             return
         if hasattr(self, "_job_manager"):
             _jid = (getattr(worker, "job_id", None)
                     or getattr(self, "_active_job_id", None))
-            self._job_manager.fail(
-                _jid,
-                attempt_id=getattr(worker, "attempt_id", None),
-                error=message)
+            if not self._job_manager.fail(
+                    _jid,
+                    attempt_id=getattr(worker, "attempt_id", None),
+                    error=message):
+                return
             _job = self._job_manager.jobs.get(_jid)
             if _job is not None:
                 self._pending_queue_item = self._pending_item_for(_job)
