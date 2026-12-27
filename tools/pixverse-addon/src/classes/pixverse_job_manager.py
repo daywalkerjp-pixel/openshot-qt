@@ -6,6 +6,7 @@ intent) and effective_prompt (as sent, e.g. with reference-board
 explanation) are stored separately.
 """
 import copy
+import dataclasses
 import uuid
 
 
@@ -14,6 +15,8 @@ class Job:
         self.job_id = uuid.uuid4().hex
         self.batch_id = batch_id or uuid.uuid4().hex
         self.attempt_id = uuid.uuid4().hex
+        if dataclasses.is_dataclass(request_snapshot):
+            request_snapshot = dataclasses.asdict(request_snapshot)
         self.request = copy.deepcopy(request_snapshot)
         self.original_prompt = self.request.get("prompt", "")
         self.effective_prompt = ""
@@ -35,15 +38,14 @@ class JobManager:
         self.current_batch = None
 
     def enqueue(self, request_snapshot, batch_id=None):
-        job = Job(request_snapshot, batch_id=batch_id)
+        job = Job(request_snapshot, batch_id=batch_id or self.current_batch)
         self.jobs[job.job_id] = job
         self.queue.append(job.job_id)
         return job
 
     def new_batch(self):
+        # Creating a batch does not discard the previous batch's queue.
         self.current_batch = uuid.uuid4().hex
-        self.queue = [j for j in self.queue
-                      if self.jobs[j].batch_id == self.current_batch]
         return self.current_batch
 
     def peek(self):
@@ -66,7 +68,9 @@ class JobManager:
         job = self.jobs.get(job_id)
         if not job:
             return
-        if task_ids:
-            job.task_ids.extend(task_ids)
-        if output_paths:
-            job.output_paths.extend(output_paths)
+        for t in task_ids or []:
+            if t not in job.task_ids:
+                job.task_ids.append(t)
+        for o in output_paths or []:
+            if o not in job.output_paths:
+                job.output_paths.append(o)

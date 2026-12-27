@@ -1520,6 +1520,7 @@ class PixVerseGenerateDialog(QDialog):
         pending = getattr(self, "_pending_queue_item", None)
         if isinstance(pending, dict) and pending.get("original_prompt") == \
                 self.prompt_edit.toPlainText().strip():
+            self._active_job_id = pending.get("job_id")
             # Resuming a held job: restore its saved model/mode first.
             if pending.get("model") and hasattr(self, "model_combo"):
                 if self.model_combo.findText(str(pending["model"])) < 0:
@@ -1629,10 +1630,8 @@ class PixVerseGenerateDialog(QDialog):
         if pending is not None and getattr(self, "_queue", None):
             same = (isinstance(pending, dict)
                     and pending.get("job_id")
-                    and pending.get("model") in (None, request.model)
-                    and pending.get("original_prompt", "") in (
-                        request.prompt,
-                        getattr(self, "_resumed_original_prompt", None)))
+                    and pending.get("job_id") == getattr(
+                        self, "_active_job_id", None))
             if same and self._queue and self._queue[0] is pending:
                 self._queue.pop(0)
                 self._pending_queue_item = None
@@ -1692,6 +1691,7 @@ class PixVerseGenerateDialog(QDialog):
         if queue and not getattr(self, "_cancel_requested", False):
             nxt = queue[0]
             self._pending_queue_item = nxt
+            self._active_job_id = nxt.get('job_id') if isinstance(nxt, dict) else None
             if isinstance(nxt, dict):
                 self.prompt_edit.setPlainText(nxt.get("prompt", ""))
                 # Restore snapshotted settings, not current UI values.
