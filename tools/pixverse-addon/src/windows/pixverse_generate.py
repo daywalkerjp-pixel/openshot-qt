@@ -1548,7 +1548,16 @@ class PixVerseGenerateDialog(QDialog):
             # Generate New: never carry a previous job's id.
             self._active_job_id = None
         self._save_settings()
-        request = self._request()
+        request = None
+        if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
+            _job = self._job_manager.jobs.get(self._active_job_id)
+            if _job is not None and _job.batch_id == self._job_manager.current_batch:
+                import copy as _copy
+                _saved = _copy.deepcopy(_job.request)
+                request = (_saved if isinstance(_saved, GenerationRequest)
+                           else GenerationRequest(**_saved))
+        if request is None:
+            request = self._request()
         if request.mode == "upscale":
             if not request.source_video:
                 QMessageBox.warning(
@@ -1593,7 +1602,7 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Reference image",
                                 "Reference image file not found.")
             return
-        paths = self._reference_paths()
+        paths = list(getattr(request, 'reference_images', None) or []) or self._reference_paths()
         if len(paths) >= 2 and request.mode == "video":
             request.reference_image = self._make_reference_board(paths)
             request.prompt = (
@@ -1708,7 +1717,6 @@ class PixVerseGenerateDialog(QDialog):
         job = self._job_manager.enqueue(snapshot)
         item["job_id"] = job.job_id
         item["batch_id"] = job.batch_id
-        item["request_snapshot"] = job.request
         return item
 
     def _add_to_queue(self):
