@@ -58,6 +58,7 @@ except ImportError:  # standalone prototype/demo
                                      QVBoxLayout, QWidget)
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from classes.pixverse_job_manager import JobManager
     from classes.pixverse_client import (CliPixVerseClient,
                                          GenerationRequest,
                                          MockPixVerseClient, PixVerseClient,
@@ -1640,6 +1641,8 @@ class PixVerseGenerateDialog(QDialog):
                         self, "_active_job_id", None))
             if same and self._queue and self._queue[0] is pending:
                 self._queue.pop(0)
+                if hasattr(self, "_job_manager"):
+                    self._job_manager.consume(pending.get("job_id"))
                 self._pending_queue_item = None
         self._cancel_requested = False
         stamp = time.strftime("%Y%m%d-%H%M%S")
