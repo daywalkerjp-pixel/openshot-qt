@@ -350,6 +350,9 @@ class _GenerateWorker(QThread):
 
     def run(self):
         try:
+            if self._cancelled:
+                self.failed.emit("Cancelled before submit.")
+                return
             self.progress_changed.emit(2, "Submitting...")
             result = self.client.submit(self.request)
             while True:
@@ -366,6 +369,9 @@ class _GenerateWorker(QThread):
                     max(5, result.progress),
                     "Generating... %d%%" % result.progress)
                 time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
+            if self._cancelled:
+                self.failed.emit("Cancelled.")
+                return
             self.progress_changed.emit(96, "Downloading...")
             os.makedirs(os.path.dirname(self.dest_path), exist_ok=True)
             self.client.download(result, self.dest_path)
@@ -1284,9 +1290,15 @@ class PixVerseGenerateDialog(QDialog):
 
 
     def _load_srt_text(self, text, source_label="SRT", bpm=None):
+        prompt = srt_to_mv_prompt(text, bpm=bpm)
+        if not prompt:
+            return False
         self._last_srt_text = text
         self._last_bpm = bpm
-        prompt = srt_to_mv_prompt(text, bpm=bpm)
+        if source_label == "SRT" and hasattr(self, "ref_audios_edit"):
+            # Manual SRT replaces lyrics; stale reference audio from a
+            # previous transcription must not carry over.
+            self.ref_audios_edit.setText("")
         if prompt:
             self._mv_plan_text = prompt
             segs = srt_cue_prompts(text)
@@ -1628,10 +1640,19 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
         queue = getattr(self, "_queue", [])
-        if queue:
+        if queue and not getattr(self, "_cancel_requested", False):
             nxt = queue.pop(0)
-            self.prompt_edit.setPlainText(
-                nxt.get("prompt", "") if isinstance(nxt, dict) else nxt)
+            if isinstance(nxt, dict):
+                self.prompt_edit.setPlainText(nxt.get("prompt", ""))
+                # Restore snapshotted settings, not current UI values.
+                if nxt.get("model") and hasattr(self, "model_combo"):
+                    self.model_combo.setCurrentText(str(nxt["model"]))
+                if nxt.get("mode") and hasattr(self, "mode_combo"):
+                    idx = self.mode_combo.findData(nxt["mode"])
+                    if idx >= 0:
+                        self.mode_combo.setCurrentIndex(idx)
+            else:
+                self.prompt_edit.setPlainText(nxt)
             self.status_label.setText(
                 "Imported. Running next queued shot (%d left)."
                 % len(queue))
@@ -1643,6 +1664,8 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText("Failed: %s" % message)
 
     def _on_cancel(self):
+        # Stop auto-advance; keep unexecuted queue and finished assets.
+        self._cancel_requested = True
         if self.worker:
             self.worker.cancel()
 
