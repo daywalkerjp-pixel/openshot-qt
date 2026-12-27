@@ -1301,6 +1301,7 @@ class PixVerseGenerateDialog(QDialog):
             return False
         self._cancel_requested = False
         self._queue_generation = getattr(self, '_queue_generation', 0) + 1
+        self._pending_queue_item = None
         self._last_srt_text = text
         self._last_bpm = bpm
         if source_label == "SRT" and hasattr(self, "ref_audios_edit"):
@@ -1529,8 +1530,12 @@ class PixVerseGenerateDialog(QDialog):
                 self.model_combo.setCurrentText(str(pending["model"]))
             if pending.get("mode") and hasattr(self, "mode_combo"):
                 idx = self.mode_combo.findData(pending["mode"])
-                if idx >= 0:
-                    self.mode_combo.setCurrentIndex(idx)
+                if idx < 0:
+                    self.status_label.setText(
+                        "Queued mode %s is not available; generation held."
+                        % pending["mode"])
+                    return
+                self.mode_combo.setCurrentIndex(idx)
         self._save_settings()
         request = self._request()
         if request.mode == "upscale":
@@ -1625,9 +1630,9 @@ class PixVerseGenerateDialog(QDialog):
             same = (isinstance(pending, dict)
                     and pending.get("job_id")
                     and pending.get("model") in (None, request.model)
-                    and (pending.get("original_prompt", "") == request.prompt
-                         or request.prompt.endswith(
-                             pending.get("original_prompt", "\0"))))
+                    and pending.get("original_prompt", "") in (
+                        request.prompt,
+                        getattr(self, "_resumed_original_prompt", None)))
             if same and self._queue and self._queue[0] is pending:
                 self._queue.pop(0)
                 self._pending_queue_item = None
