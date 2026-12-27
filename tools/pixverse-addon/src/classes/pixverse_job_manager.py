@@ -20,6 +20,7 @@ class Job:
         self.request = copy.deepcopy(request_snapshot)
         self.original_prompt = self.request.get("prompt", "")
         self.effective_prompt = ""
+        self.effective_request = None
         self.task_ids = []
         self.idempotency_key = uuid.uuid4().hex
         self.state = "queued"  # queued|running|held|done|failed|cancelled
@@ -62,6 +63,17 @@ class JobManager:
             self.queue.pop(0)
             return True
         return False
+
+    def record_effective(self, job_id, effective_prompt,
+                         effective_request=None):
+        job = self.jobs.get(job_id)
+        if job is None:
+            return False
+        job.effective_prompt = effective_prompt or ""
+        if effective_request is not None:
+            import copy as _copy
+            job.effective_request = _copy.deepcopy(effective_request)
+        return True
 
     def hold(self, job_id, reason=""):
         job = self.jobs.get(job_id)

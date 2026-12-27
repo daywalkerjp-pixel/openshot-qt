@@ -1665,7 +1665,12 @@ class PixVerseGenerateDialog(QDialog):
             client = MockPixVerseClient(
                 os.path.join(self.assets_dir, ".pixverse-mock"))
 
-        # Confirmation passed: now consume the pending queue item.
+        # Confirmation passed: record the final prompt actually sent.
+        if getattr(self, "_active_job_id", None) and hasattr(self, "_job_manager"):
+            self._job_manager.record_effective(
+                self._active_job_id, request.prompt,
+                effective_request=request.__dict__)
+        # Now consume the pending queue item.
         pending = getattr(self, "_pending_queue_item", None)
         if isinstance(pending, dict) and pending.get("job_id") and \
                 pending.get("job_id") == getattr(
