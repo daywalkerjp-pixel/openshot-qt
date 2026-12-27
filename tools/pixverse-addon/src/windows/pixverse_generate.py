@@ -1757,12 +1757,20 @@ class PixVerseGenerateDialog(QDialog):
         if _next_job is not None and not getattr(
                 self, "_cancel_requested", False):
             _req = _next_job.request
-            nxt = {"prompt": getattr(_req, "prompt", ""),
-                   "original_prompt": getattr(_req, "prompt", ""),
+            if isinstance(_req, dict):
+                _prompt = _req.get("prompt", "")
+                _model = _req.get("model")
+                _mode = _req.get("mode")
+            else:
+                _prompt = getattr(_req, "prompt", "")
+                _model = getattr(_req, "model", None)
+                _mode = getattr(_req, "mode", None)
+            nxt = {"prompt": _prompt,
+                   "original_prompt": _prompt,
                    "job_id": _next_job.job_id,
                    "batch_id": _next_job.batch_id,
-                   "model": getattr(_req, "model", None),
-                   "mode": getattr(_req, "mode", None)}
+                   "model": _model,
+                   "mode": _mode}
             self._queue = [nxt] + [q for q in queue
                                    if not (isinstance(q, dict)
                                            and q.get("job_id")

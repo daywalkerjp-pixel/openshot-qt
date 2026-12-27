@@ -131,6 +131,7 @@ class JobManager:
     def next_pending(self):
         for jid in self.queue:
             job = self.jobs.get(jid)
-            if job is not None and job.batch_id == self.current_batch:
+            if (job is not None and job.batch_id == self.current_batch
+                    and job.state == "queued"):
                 return job
         return None
