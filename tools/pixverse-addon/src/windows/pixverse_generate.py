@@ -33,6 +33,7 @@ try:  # OpenShot runtime
                         QPixmap, QPlainTextEdit, QProgressBar, QPushButton,
                         QSettings, QSpinBox, Qt, QThread, QVBoxLayout, QWidget,
                         pyqtSignal)
+    from classes.pixverse_job_manager import JobManager
     from classes.pixverse_client import (CliPixVerseClient,
                                          GenerationRequest,
                                          MockPixVerseClient, PixVerseClient,
@@ -1658,9 +1659,12 @@ class PixVerseGenerateDialog(QDialog):
     def _queue_item(self, prompt):
         """Snapshot prompt + current settings so later UI changes do
         not leak into already-queued shots (ChatGPT review 2026-12-27)."""
-        import uuid as _uuid
+        if not hasattr(self, "_job_manager"):
+            self._job_manager = JobManager()
+            self._job_manager.new_batch()
+        job = self._job_manager.enqueue({"prompt": prompt})
         item = {"prompt": prompt, "original_prompt": prompt,
-                "job_id": _uuid.uuid4().hex}
+                "job_id": job.job_id, "batch_id": job.batch_id}
         for attr, key in (("model_combo", "model"), ("mode_combo", "mode")):
             w = getattr(self, attr, None)
             if w is not None:
