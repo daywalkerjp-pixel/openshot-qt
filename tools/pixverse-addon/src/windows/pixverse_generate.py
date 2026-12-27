@@ -1561,13 +1561,19 @@ class PixVerseGenerateDialog(QDialog):
         """
         if job_id:
             return self._resume_job(job_id)
-        pending = getattr(self, "_pending_queue_item", None)
-        if isinstance(pending, dict) and pending.get("job_id") \
-                and hasattr(self, "_job_manager"):
-            _job = self._job_manager.jobs.get(pending["job_id"])
-            if _job is not None and _job.state == "queued" \
-                    and self._job_manager.next_pending() is _job:
-                return self._resume_job(_job.job_id)
+        if getattr(self, "_duplicate_draft", False):
+            # Confirming a duplicate draft is always Generate New,
+            # regardless of any queued head job.
+            self._duplicate_draft = False
+            return self._generate_new()
+        if hasattr(self, "_job_manager"):
+            _head = self._job_manager.next_pending()
+            if _head is not None and _head.state == "queued":
+                # Run Queue: start from the registered head job
+                # (manual queue and SRT alike), never re-register
+                # the prompt currently in the editor.
+                self._pending_queue_item = self._pending_item_for(_head)
+                return self._resume_job(_head.job_id)
         return self._generate_new()
 
     def _generate_new(self):
@@ -1577,6 +1583,19 @@ class PixVerseGenerateDialog(QDialog):
         if snapshot.mode != "upscale" and not snapshot.prompt:
             QMessageBox.warning(self, "Prompt required",
                                 "Enter a prompt first.")
+            return
+        if snapshot.mode in ("edit", "upscale") \
+                and not snapshot.source_video:
+            QMessageBox.warning(
+                self, "Source video required",
+                "Choose a source video first.")
+            return
+        if snapshot.mode == "transition" and len(
+                snapshot.reference_images or []) != 2:
+            QMessageBox.warning(
+                self, "Two frames required",
+                "Transition needs exactly two images: "
+                "first frame, then last frame.")
             return
         manager = self._ensure_job_manager()
         job = manager.enqueue(snapshot)
@@ -1619,25 +1638,84 @@ class PixVerseGenerateDialog(QDialog):
         import copy as _copy
         draft = _copy.deepcopy(job.request)
         self._duplicate_source_job_id = job.job_id
+        self._duplicate_draft = True
         if isinstance(draft, dict):
             self.prompt_edit.setPlainText(draft.get("prompt", ""))
-            if draft.get("model") and hasattr(self, "model_combo") \
-                    and self.model_combo.findText(
-                        str(draft["model"])) >= 0:
-                self.model_combo.setCurrentText(str(draft["model"]))
-            if draft.get("mode") and hasattr(self, "mode_combo"):
-                _idx = self.mode_combo.findData(draft["mode"])
-                if _idx >= 0:
-                    self.mode_combo.setCurrentIndex(_idx)
-            if draft.get("seed") is not None \
-                    and hasattr(self, "seed_spin"):
-                self.seed_spin.setValue(int(draft["seed"]))
+            def _set_combo(name, value, by_data=False):
+                w = getattr(self, name, None)
+                if w is None or value is None:
+                    return
+                idx = (w.findData(value) if by_data
+                       else w.findText(str(value)))
+                if idx >= 0:
+                    w.setCurrentIndex(idx)
+            def _set_spin(name, value):
+                w = getattr(self, name, None)
+                if w is not None and value is not None:
+                    w.setValue(int(value))
+            def _set_check(name, value):
+                w = getattr(self, name, None)
+                if w is not None and value is not None:
+                    w.setChecked(bool(value))
+            def _set_text(name, value):
+                w = getattr(self, name, None)
+                if w is not None:
+                    w.setText(value or "")
+            _set_combo("model_combo", draft.get("model"))
+            _set_combo("mode_combo", draft.get("mode"), by_data=True)
+            _set_combo("aspect_combo", draft.get("aspect_ratio"))
+            _set_combo("quality_combo", draft.get("quality"))
+            _set_spin("duration_spin", draft.get("duration"))
+            _set_spin("seed_spin", draft.get("seed"))
+            _set_spin("count_spin", draft.get("count"))
+            _set_check("audio_check", draft.get("generate_audio"))
+            _set_check("multi_shot_check", draft.get("multi_shot"))
+            _set_check("off_peak_check", draft.get("off_peak"))
+            _set_check("relax_check", draft.get("relax_mode"))
+            _set_check("transparent_check",
+                       draft.get("transparent_background"))
+            _set_text("source_video_edit", draft.get("source_video"))
+            _set_text("ref_videos_edit",
+                      "; ".join(draft.get("reference_videos") or []))
+            _set_text("ref_audios_edit",
+                      "; ".join(draft.get("reference_audios") or []))
+            _refs = list(draft.get("reference_images") or [])
+            if not _refs and draft.get("reference_image"):
+                _refs = [draft["reference_image"]]
+            if hasattr(self, "reference_list"):
+                self.reference_list.clear()
+                self._add_references(_refs)
         self.status_label.setText(
             "Duplicated as draft. Edit model/Seed, then Generate "
             "creates a new job; the original is unchanged.")
         return draft
 
+    def _worker_running(self):
+        if getattr(self, "_generation_running", False):
+            return True
+        worker = getattr(self, "worker", None)
+        try:
+            return bool(worker is not None and worker.isRunning())
+        except Exception:
+            return False
+
+    def _set_running_ui(self, running):
+        self._generation_running = running
+        for _name in ("generate_button", "resume_button",
+                      "duplicate_button", "queue_button"):
+            _btn = getattr(self, _name, None)
+            if _btn is not None:
+                _btn.setEnabled(not running)
+        _cancel = getattr(self, "cancel_button", None)
+        if _cancel is not None:
+            _cancel.setEnabled(running)
+
     def _run_job(self, job_id, allow_out_of_order=False):
+        if self._worker_running():
+            self.status_label.setText(
+                "A generation is already running; wait for it to "
+                "finish before starting another.")
+            return
         manager = self._ensure_job_manager()
         job = manager.jobs.get(job_id)
         if job is None or job.batch_id != manager.current_batch:
@@ -1676,27 +1754,23 @@ class PixVerseGenerateDialog(QDialog):
         _saved = _copy.deepcopy(job.request)
         request = (_saved if isinstance(_saved, GenerationRequest)
                    else GenerationRequest(**_saved))
-        if request.mode == "upscale":
-            if not request.source_video:
-                QMessageBox.warning(
-                    self, "Source video required",
-                    "Choose a source video to upscale.")
-                return
-        elif not request.prompt:
-            QMessageBox.warning(self, "Prompt required",
-                                "Enter a prompt first.")
-            return
-        if request.mode == "transition" and len(
+        _invalid = None
+        if request.mode in ("upscale", "edit") \
+                and not request.source_video:
+            _invalid = ("Source video required",
+                        "Choose a source video first.")
+        elif request.mode != "upscale" and not request.prompt:
+            _invalid = ("Prompt required", "Enter a prompt first.")
+        elif request.mode == "transition" and len(
                 request.reference_images or []) != 2:
-            QMessageBox.warning(
-                self, "Two frames required",
-                "Transition needs exactly two images: "
-                "first frame, then last frame.")
-            return
-        if request.mode == "edit" and not request.source_video:
-            QMessageBox.warning(
-                self, "Source video required",
-                "Choose a source video to edit.")
+            _invalid = ("Two frames required",
+                        "Transition needs exactly two images: "
+                        "first frame, then last frame.")
+        if _invalid:
+            QMessageBox.warning(self, _invalid[0], _invalid[1])
+            manager.hold(job_id, "invalid request: " + _invalid[0])
+            self._pending_queue_item = self._pending_item_for(job)
+            self._active_job_id = None
             return
         image_required = [r.get("image_required") for r in
                           getattr(self, "_rules", [])]
@@ -1719,6 +1793,9 @@ class PixVerseGenerateDialog(QDialog):
                 request.reference_image):
             QMessageBox.warning(self, "Reference image",
                                 "Reference image file not found.")
+            manager.hold(job_id, "reference image not found")
+            self._pending_queue_item = self._pending_item_for(job)
+            self._active_job_id = None
             return
         paths = list(getattr(request, 'reference_images', None) or [])
         if len(paths) >= 2 and request.mode == "video":
@@ -1809,16 +1886,14 @@ class PixVerseGenerateDialog(QDialog):
             self.worker.progress_changed.connect(self._on_progress)
             self.worker.finished_ok.connect(self._on_finished)
             self.worker.failed.connect(self._on_failed)
-            self.generate_button.setEnabled(False)
-            self.cancel_button.setEnabled(True)
+            self._set_running_ui(True)
             self.worker.start()
         except Exception as exc:
             if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
                 self._job_manager.fail_start(self._active_job_id, str(exc))
             if 'restore_item' in locals() and restore_item is not None:
                 self._pending_queue_item = restore_item
-            self.generate_button.setEnabled(True)
-            self.cancel_button.setEnabled(False)
+            self._set_running_ui(False)
             self.status_label.setText("Worker start failed; job held: %s" % exc)
             return
         if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
@@ -1862,8 +1937,7 @@ class PixVerseGenerateDialog(QDialog):
         gen = getattr(getattr(self, "worker", None), "_generation", None)
         if gen is not None and gen != getattr(self, "_queue_generation", 0):
             return
-        self.generate_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        self._set_running_ui(False)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
         # JobManager is the single source of truth for the next job.
@@ -1916,8 +1990,7 @@ class PixVerseGenerateDialog(QDialog):
             self._resume_job(nxt.get('job_id'))
 
     def _on_failed(self, message):
-        self.generate_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        self._set_running_ui(False)
         self.status_label.setText("Failed: %s" % message)
 
     def _on_cancel(self):

@@ -124,9 +124,10 @@ class JobManager:
             return False
         if job.batch_id != self.current_batch:
             return False
+        if job_id not in self.queue:
+            return False
+        job._queue_index = self.queue.index(job_id)
         if allow_out_of_order:
-            if job_id not in self.queue:
-                return False
             self.queue.remove(job_id)
         elif not self.consume(job_id):
             return False
@@ -148,7 +149,8 @@ class JobManager:
         job.state = "held"
         job.error = error
         if job.batch_id == self.current_batch and job_id not in self.queue:
-            self.queue.insert(0, job_id)
+            _idx = getattr(job, "_queue_index", 0)
+            self.queue.insert(min(_idx, len(self.queue)), job_id)
         return True
 
 
