@@ -1435,8 +1435,11 @@ class PixVerseGenerateDialog(QDialog):
         self.prompt_edit.setPlainText(prompts[0])
         self._queue = [self._queue_item(x) for x in prompts[1:]]
         self.status_label.setText(
-            "MV Director plan: %d section(s) queued. Review the plan, "
-            "then Generate runs them in order." % len(prompts))
+            "MV Director plan: %d section(s) planned, %d queued. "
+            "Review the plan, then Generate runs them in order."
+            % (len(prompts),
+               self._job_manager.pending_count()
+               if hasattr(self, '_job_manager') else len(self._queue)))
 
     def _import_srt_prompt(self):
         path, _ = QFileDialog.getOpenFileName(
