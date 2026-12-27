@@ -1521,9 +1521,6 @@ class PixVerseGenerateDialog(QDialog):
         if isinstance(pending, dict) and pending.get("original_prompt") == \
                 self.prompt_edit.toPlainText().strip():
             self._active_job_id = pending.get("job_id")
-        else:
-            # Generate New: never carry a previous job's id.
-            self._active_job_id = None
             # Resuming a held job: restore its saved model/mode first.
             if pending.get("model") and hasattr(self, "model_combo"):
                 if self.model_combo.findText(str(pending["model"])) < 0:
@@ -1540,6 +1537,9 @@ class PixVerseGenerateDialog(QDialog):
                         % pending["mode"])
                     return
                 self.mode_combo.setCurrentIndex(idx)
+        else:
+            # Generate New: never carry a previous job's id.
+            self._active_job_id = None
         self._save_settings()
         request = self._request()
         if request.mode == "upscale":
@@ -1693,6 +1693,9 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
         queue = getattr(self, "_queue", [])
+        if queue and queue[0] is getattr(self, "_pending_queue_item", None) \
+                and getattr(self, "_active_job_id", None) is None:
+            queue = []
         if queue and not getattr(self, "_cancel_requested", False):
             nxt = queue[0]
             self._pending_queue_item = nxt
