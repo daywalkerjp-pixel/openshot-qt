@@ -95,6 +95,11 @@ class JobManager:
         job = self.jobs.get(job_id)
         if not job or job.state not in ("queued", "held"):
             return False
+        if job.batch_id != self.current_batch:
+            return False
+        if self.queue and self.queue[0] != job_id:
+            return False
+        self.consume(job_id)
         job.state = "starting"
         job.error = ""
         return True
@@ -108,7 +113,7 @@ class JobManager:
 
     def fail_start(self, job_id, error="worker start failed"):
         job = self.jobs.get(job_id)
-        if not job:
+        if not job or job.state != "starting":
             return False
         job.state = "held"
         job.error = error

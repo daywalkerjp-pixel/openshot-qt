@@ -1679,6 +1679,10 @@ class PixVerseGenerateDialog(QDialog):
         except Exception as exc:
             if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
                 self._job_manager.fail_start(self._active_job_id, str(exc))
+            if getattr(self, "_pending_restore_item", None) is not None:
+                self._pending_queue_item = self._pending_restore_item
+                if self._pending_queue_item not in getattr(self, "_queue", []):
+                    self._queue.insert(0, self._pending_queue_item)
             self.generate_button.setEnabled(True)
             self.cancel_button.setEnabled(False)
             self.status_label.setText("Worker start failed; job held: %s" % exc)
