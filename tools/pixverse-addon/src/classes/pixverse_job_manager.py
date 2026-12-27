@@ -75,6 +75,14 @@ class JobManager:
             job.effective_request = _copy.deepcopy(effective_request)
         return True
 
+    def duplicate_job(self, job_id):
+        """Create an independent copy of a saved job (new job_id)."""
+        job = self.jobs.get(job_id)
+        if job is None:
+            return None
+        import copy as _copy
+        return self.enqueue(_copy.deepcopy(job.request))
+
     def hold(self, job_id, reason=""):
         job = self.jobs.get(job_id)
         if job:
