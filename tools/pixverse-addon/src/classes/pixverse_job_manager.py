@@ -79,3 +79,33 @@ class JobManager:
         for o in output_paths or []:
             if o not in job.output_paths:
                 job.output_paths.append(o)
+
+
+    # -- state transitions -------------------------------------------
+    def transition(self, job_id, state, error=""):
+        job = self.jobs.get(job_id)
+        if not job:
+            return False
+        job.state = state
+        job.error = error
+        return True
+
+    def start(self, job_id):
+        """queued/held -> starting -> running; clears held reason."""
+        job = self.jobs.get(job_id)
+        if not job or job.state not in ("queued", "held"):
+            return False
+        job.state = "starting"
+        job.error = ""
+        job.state = "running"
+        return True
+
+    def fail_start(self, job_id, error="worker start failed"):
+        job = self.jobs.get(job_id)
+        if not job:
+            return False
+        job.state = "held"
+        job.error = error
+        if job_id not in self.queue:
+            self.queue.insert(0, job_id)
+        return True

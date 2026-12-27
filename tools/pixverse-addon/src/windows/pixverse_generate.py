@@ -1669,7 +1669,14 @@ class PixVerseGenerateDialog(QDialog):
         self.worker.failed.connect(self._on_failed)
         self.generate_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
-        self.worker.start()
+        if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
+            self._job_manager.start(self._active_job_id)
+        try:
+            self.worker.start()
+        except Exception as exc:
+            if getattr(self, '_active_job_id', None) and hasattr(self, '_job_manager'):
+                self._job_manager.fail_start(self._active_job_id, str(exc))
+            raise
 
     def _queue_item(self, prompt):
         """Snapshot prompt + current settings so later UI changes do
