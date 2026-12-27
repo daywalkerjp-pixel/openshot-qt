@@ -1750,19 +1750,24 @@ class PixVerseGenerateDialog(QDialog):
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
         queue = getattr(self, "_queue", [])
-        if queue and queue[0] is getattr(self, "_pending_queue_item", None) \
-                and getattr(self, "_active_job_id", None) is None:
-            queue = []
-        if queue and not getattr(self, "_cancel_requested", False):
-            nxt = queue[0]
-            if hasattr(self, "_job_manager"):
-                _next_job = self._job_manager.next_pending()
-                if _next_job is not None:
-                    for _item in queue:
-                        if isinstance(_item, dict) and \
-                                _item.get("job_id") == _next_job.job_id:
-                            nxt = _item
-                            break
+        # JobManager is the single source of truth for the next job;
+        # the UI list is only a display cache.
+        _next_job = (self._job_manager.next_pending()
+                     if hasattr(self, "_job_manager") else None)
+        if _next_job is not None and not getattr(
+                self, "_cancel_requested", False):
+            _req = _next_job.request
+            nxt = {"prompt": getattr(_req, "prompt", ""),
+                   "original_prompt": getattr(_req, "prompt", ""),
+                   "job_id": _next_job.job_id,
+                   "batch_id": _next_job.batch_id,
+                   "model": getattr(_req, "model", None),
+                   "mode": getattr(_req, "mode", None)}
+            self._queue = [nxt] + [q for q in queue
+                                   if not (isinstance(q, dict)
+                                           and q.get("job_id")
+                                           == _next_job.job_id)]
+            queue = self._queue
             self._pending_queue_item = nxt
             self._active_job_id = nxt.get('job_id') if isinstance(nxt, dict) else None
             if isinstance(nxt, dict):
