@@ -1755,6 +1755,14 @@ class PixVerseGenerateDialog(QDialog):
             queue = []
         if queue and not getattr(self, "_cancel_requested", False):
             nxt = queue[0]
+            if hasattr(self, "_job_manager"):
+                _next_job = self._job_manager.next_pending()
+                if _next_job is not None:
+                    for _item in queue:
+                        if isinstance(_item, dict) and \
+                                _item.get("job_id") == _next_job.job_id:
+                            nxt = _item
+                            break
             self._pending_queue_item = nxt
             self._active_job_id = nxt.get('job_id') if isinstance(nxt, dict) else None
             if isinstance(nxt, dict):
