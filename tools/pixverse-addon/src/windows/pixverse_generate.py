@@ -1320,7 +1320,7 @@ class PixVerseGenerateDialog(QDialog):
             self.status_label.setText(
                 "%s loaded: %d segment(s) queued. Generate runs them in order; "
                 "use Continue from last frame between segments."
-                % (source_label, len(self._queue)))
+                % (source_label, self._job_manager.pending_count() if hasattr(self, '_job_manager') else len(self._queue)))
             return True
         return False
 
@@ -1731,7 +1731,7 @@ class PixVerseGenerateDialog(QDialog):
             self._queue_item(self.prompt_edit.toPlainText().strip()))
         self.status_label.setText(
             "Queued %d shot(s). Generate runs them in order."
-            % len(self._queue))
+            % (self._job_manager.pending_count() if hasattr(self, '_job_manager') else len(self._queue)))
 
     def _on_progress(self, percent, message):
         self.progress_bar.setValue(percent)

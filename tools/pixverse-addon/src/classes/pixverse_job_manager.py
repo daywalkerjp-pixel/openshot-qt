@@ -119,3 +119,10 @@ class JobManager:
         if job.batch_id == self.current_batch and job_id not in self.queue:
             self.queue.insert(0, job_id)
         return True
+
+
+    def pending_count(self):
+        return len(self.queue)
+
+    def pending_jobs(self):
+        return [self.jobs[jid] for jid in self.queue if jid in self.jobs]
