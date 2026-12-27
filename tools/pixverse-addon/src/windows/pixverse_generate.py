@@ -1747,9 +1747,7 @@ class PixVerseGenerateDialog(QDialog):
         self.cancel_button.setEnabled(False)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
-        queue = getattr(self, "_queue", [])
-        # JobManager is the single source of truth for the next job;
-        # the UI list is only a display cache.
+        # JobManager is the single source of truth for the next job.
         _next_job = (self._job_manager.next_pending()
                      if hasattr(self, "_job_manager") else None)
         if (_next_job is not None and _next_job.state == "queued"
@@ -1769,7 +1767,6 @@ class PixVerseGenerateDialog(QDialog):
                    "batch_id": _next_job.batch_id,
                    "model": _model,
                    "mode": _mode}
-            queue = [nxt]
             self._pending_queue_item = nxt
             self._active_job_id = nxt.get('job_id') if isinstance(nxt, dict) else None
             if isinstance(nxt, dict):
@@ -1796,7 +1793,7 @@ class PixVerseGenerateDialog(QDialog):
             self.status_label.setText(
                 "Imported. Running next queued shot (%d left)."
                 % (self._job_manager.pending_count()
-                   if hasattr(self, '_job_manager') else len(queue)))
+                   if hasattr(self, '_job_manager') else 0))
             self._on_generate()
 
     def _on_failed(self, message):
