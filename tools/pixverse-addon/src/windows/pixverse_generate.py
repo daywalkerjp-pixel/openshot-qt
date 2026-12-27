@@ -1557,6 +1557,11 @@ class PixVerseGenerateDialog(QDialog):
                 request = (_saved if isinstance(_saved, GenerationRequest)
                            else GenerationRequest(**_saved))
         if request is None:
+            if getattr(self, "_active_job_id", None):
+                self.status_label.setText(
+                    "Queued job is missing or belongs to an old batch; "
+                    "generation held.")
+                return
             request = self._request()
         if request.mode == "upscale":
             if not request.source_video:
@@ -1602,7 +1607,7 @@ class PixVerseGenerateDialog(QDialog):
             QMessageBox.warning(self, "Reference image",
                                 "Reference image file not found.")
             return
-        paths = list(getattr(request, 'reference_images', None) or []) or self._reference_paths()
+        paths = list(getattr(request, 'reference_images', None) or [])
         if len(paths) >= 2 and request.mode == "video":
             request.reference_image = self._make_reference_board(paths)
             request.prompt = (
