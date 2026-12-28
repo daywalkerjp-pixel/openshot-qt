@@ -103,6 +103,20 @@ def main():
     if not (root / "windows" / "main_window.py").exists():
         sys.exit("windows/main_window.py not found under %s" % root)
     pix = pathlib.Path(args.pixverse_src)
+    # Pre-validation: fail before modifying anything.
+    for rel in ("windows/pixverse_generate.py",
+                "classes/pixverse_client.py",
+                "classes/pixverse_job_manager.py"):
+        if not (pix / rel).exists():
+            sys.exit("pixverse source missing: %s" % (pix / rel))
+    main_window = root / "windows" / "main_window.py"
+    mw_text = main_window.read_text(encoding="utf-8", errors="replace")
+    if MARKER not in mw_text:
+        for name, anchor in (("trigger", TRIGGER_ANCHOR),
+                             ("action", ACTION_ANCHOR)):
+            if mw_text.count(anchor) != 1:
+                sys.exit("anchor %s count != 1; aborting before changes"
+                         % name)
     copy_file(pix / "windows" / "pixverse_generate.py",
               root / "windows" / "pixverse_generate.py")
     copy_file(pix / "classes" / "pixverse_client.py",
@@ -135,6 +149,18 @@ def main():
     has_picker = any('type="font"' in x.read_text(
         encoding="utf-8", errors="replace") for x in blender_xml)
     if has_picker:
+        # Require the full upstream picker configuration; a partial
+        # mix of old/new font code must stop the build.
+        required = [root / "classes" / "blender_font.py",
+                    root / "classes" / "blender_font_fallback.py"]
+        missing = [str(r) for r in required if not r.exists()]
+        base_in = root / "blender" / "scripts" / "base.py.in"
+        if base_in.exists() and "def load_font" not in base_in.read_text(
+                encoding="utf-8", errors="replace"):
+            missing.append(str(base_in) + " (load_font)")
+        if missing:
+            sys.exit("incomplete upstream font picker config: %s"
+                     % ", ".join(missing))
         print("upstream font picker detected; skipping font overwrite")
     else:
         for rel in font_rel:
