@@ -539,6 +539,20 @@ class PixVerseGenerateDialog(QDialog):
         self._caps_worker = None
         self.setWindowTitle("Generate Video with PixVerse")
         self.setMinimumWidth(480)
+        # Non-modal: the main window must stay usable (minimize,
+        # timeline work) while this dialog is open or a generation
+        # is running. The dialog instance is kept by the main
+        # window and reused; closing only hides it, so a running
+        # worker keeps its signal connections and the finished
+        # file is still imported into Project Files. Reopening
+        # shows the same dialog with queue/status intact.
+        self.setModal(False)
+        self.setWindowFlags(
+            Qt.Window | Qt.WindowTitleHint
+            | Qt.WindowSystemMenuHint
+            | Qt.WindowMinimizeButtonHint
+            | Qt.WindowCloseButtonHint)
+        self.setAttribute(Qt.WA_DeleteOnClose, False)
         self._build_ui()
         self._restore_settings()
         self._on_mode_changed()
@@ -774,14 +788,14 @@ class PixVerseGenerateDialog(QDialog):
         self.reference_hint.setWordWrap(True)
         layout.addWidget(self.reference_hint)
         row = QHBoxLayout()
-        if self.reference_images:
-            self.reference_combo = QComboBox()
-            self.reference_combo.addItem("Add from Project Files...", "")
-            for label, path in self.reference_images:
-                self.reference_combo.addItem(label, path)
-            self.reference_combo.currentIndexChanged.connect(
-                self._on_reference_picked)
-            row.addWidget(self.reference_combo, 1)
+        self.reference_combo = QComboBox()
+        self.reference_combo.addItem("Add from Project Files...", "")
+        for label, path in self.reference_images:
+            self.reference_combo.addItem(label, path)
+        self.reference_combo.currentIndexChanged.connect(
+            self._on_reference_picked)
+        self.reference_combo.setVisible(bool(self.reference_images))
+        row.addWidget(self.reference_combo, 1)
         browse = QPushButton("Add images...")
         browse.clicked.connect(self._browse_reference)
         row.addWidget(browse)
@@ -949,6 +963,33 @@ class PixVerseGenerateDialog(QDialog):
                        + self.findChildren(QSpinBox)):
             widget.setFocusPolicy(Qt.StrongFocus)
             widget.installEventFilter(self)
+
+    def refresh_reference_images(self, reference_images):
+        """Update the Project Files image list when reopened."""
+        self.reference_images = list(reference_images or [])
+        combo = getattr(self, "reference_combo", None)
+        if combo is None:
+            return
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("Add from Project Files...", "")
+        for label, path in self.reference_images:
+            combo.addItem(label, path)
+        combo.setCurrentIndex(0)
+        combo.blockSignals(False)
+        combo.setVisible(bool(self.reference_images))
+
+    def closeEvent(self, event):
+        # Hide only: never destroy while a worker may be running.
+        # Generation continues in the background, the result is
+        # imported on completion, and queued jobs keep advancing
+        # (they were already confirmed). Cancel stops that.
+        try:
+            self._save_settings()
+        except Exception:
+            pass
+        event.accept()
+        self.hide()
 
     def eventFilter(self, obj, event):
         if (event.type() == QEvent.Wheel
