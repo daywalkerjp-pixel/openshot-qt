@@ -2045,6 +2045,9 @@ class PixVerseGenerateDialog(QDialog):
                 lambda msg, _w=_w: self._on_failed(msg, _w))
             self.worker.finished.connect(
                 lambda _w=_w: self._on_worker_thread_finished(_w))
+            # Every job (including each queued segment) starts
+            # its progress display from zero.
+            self.progress_bar.setValue(0)
             self._set_running_ui(True)
             self.worker.start()
         except Exception as exc:
@@ -2132,6 +2135,7 @@ class PixVerseGenerateDialog(QDialog):
                     output_paths=[path])
             if getattr(self, "worker", None) is worker:
                 self._set_running_ui(False)
+                self.progress_bar.setValue(0)
             if _accepted:
                 self.media_generated.emit(path)
             return
@@ -2142,10 +2146,23 @@ class PixVerseGenerateDialog(QDialog):
                     _jid,
                     attempt_id=getattr(worker, "attempt_id", None),
                     output_paths=[path]):
+                # Duplicate/stale notice: never leave the bar at
+                # 100% (or the UI running) because of it. Only the
+                # physical worker may reset the display, so a late
+                # duplicate cannot disturb a next job already
+                # auto-advanced.
+                if getattr(self, "worker", None) is worker:
+                    self._set_running_ui(False)
+                    self.progress_bar.setValue(0)
                 return
             if getattr(self, "_active_job_id", None) == _jid:
                 self._active_job_id = None
         self._set_running_ui(False)
+        # Completion stays in the status text; the bar returns to
+        # zero so it never sits at 100% until the dialog closes.
+        # A queued next segment then reports its own progress
+        # from zero (see _run_job).
+        self.progress_bar.setValue(0)
         self.status_label.setText("Imported: %s" % os.path.basename(path))
         self.media_generated.emit(path)
         # JobManager is the single source of truth for the next job.
@@ -2206,6 +2223,7 @@ class PixVerseGenerateDialog(QDialog):
                     error=message)
             if getattr(self, "worker", None) is worker:
                 self._set_running_ui(False)
+                self.progress_bar.setValue(0)
             return
         if hasattr(self, "_job_manager"):
             _jid = (getattr(worker, "job_id", None)
