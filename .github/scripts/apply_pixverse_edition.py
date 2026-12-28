@@ -10,6 +10,7 @@ the animated-title-font-paths branch checkout.
 License: GPLv3 or later (same as OpenShot). Powered by PixVerse.
 """
 import argparse
+import base64
 import os
 import pathlib
 import shutil
@@ -65,6 +66,14 @@ ACTION_BLOCK = ACTION_ANCHOR + '''
         self.menuGenerate.addAction(self.actionGenerate)
         self.menuGenerate.addAction(self.actionPixVerseGenerate)
         self.menuBar().insertMenu(self.menuView.menuAction(), self.menuGenerate)
+
+        # PixVerse Edition startup splash video (click/key skips;
+        # OPENSHOT_PIXVERSE_SPLASH=0 disables). Never blocks startup.
+        try:
+            from windows.pixverse_splash import show_splash
+            show_splash()
+        except Exception:
+            pass
 '''
 
 
@@ -120,10 +129,19 @@ def main():
     ]
     # ---- Pre-validation: everything is checked before any change ----
     for rel in ("windows/pixverse_generate.py",
+                "windows/pixverse_splash.py",
                 "classes/pixverse_client.py",
                 "classes/pixverse_job_manager.py"):
         if not (pix / rel).exists():
             sys.exit("pixverse source missing: %s" % (pix / rel))
+    # Splash video: raw mp4, or base64 parts under ../assets (the
+    # push channel is text-only, so the repo stores base64 parts).
+    splash_mp4 = pix / "windows" / "pixverse_splash.mp4"
+    splash_parts = sorted((pix.parent / "assets").glob(
+        "pixverse_splash.mp4.b64.*"))
+    if not splash_mp4.exists() and not splash_parts:
+        sys.exit("splash video missing: %s (and no base64 parts)"
+                 % splash_mp4)
     main_window = root / "windows" / "main_window.py"
     mw_text = main_window.read_text(encoding="utf-8", errors="replace")
     if MARKER not in mw_text:
@@ -164,6 +182,17 @@ def main():
               root / "classes" / "pixverse_client.py")
     copy_file(pix / "classes" / "pixverse_job_manager.py",
               root / "classes" / "pixverse_job_manager.py")
+    copy_file(pix / "windows" / "pixverse_splash.py",
+              root / "windows" / "pixverse_splash.py")
+    splash_dst = root / "windows" / "pixverse_splash.mp4"
+    if splash_mp4.exists():
+        copy_file(splash_mp4, splash_dst)
+    else:
+        splash_dst.parent.mkdir(parents=True, exist_ok=True)
+        data = b"".join(part.read_bytes() for part in splash_parts)
+        splash_dst.write_bytes(base64.b64decode(data))
+        print("decoded splash video from", len(splash_parts),
+              "base64 parts ->", splash_dst)
     if has_picker:
         print("upstream font picker detected; skipping font overwrite")
     else:
