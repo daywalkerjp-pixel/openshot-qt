@@ -28,7 +28,8 @@ import shutil
 import time
 
 try:  # OpenShot runtime
-    from qt_api import (QCheckBox, QComboBox, QDialog, QFileDialog,
+    from qt_api import (QApplication, QCheckBox, QComboBox, QDialog,
+                        QEvent, QFileDialog,
                         QHBoxLayout, QIcon, QLabel, QLineEdit, QMessageBox,
                         QPixmap, QPlainTextEdit, QProgressBar, QPushButton,
                         QSettings, QSpinBox, Qt, QThread, QVBoxLayout, QWidget,
@@ -40,18 +41,20 @@ try:  # OpenShot runtime
                                          estimate_credits)
 except ImportError:  # standalone prototype/demo
     try:
-        from PySide6.QtCore import (QSettings, Qt, QThread,
+        from PySide6.QtCore import (QEvent, QSettings, Qt, QThread,
                                        Signal as pyqtSignal)
         from PySide6.QtGui import QIcon, QPixmap
-        from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog,
+        from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox,
+                                       QDialog,
                                        QFileDialog, QHBoxLayout, QLabel,
                                        QLineEdit, QMessageBox, QPlainTextEdit,
                                        QProgressBar, QPushButton, QSpinBox,
                                        QVBoxLayout, QWidget)
     except ImportError:
-        from PyQt5.QtCore import QSettings, Qt, QThread, pyqtSignal
+        from PyQt5.QtCore import QEvent, QSettings, Qt, QThread, pyqtSignal
         from PyQt5.QtGui import QIcon, QPixmap
-        from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog,
+        from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox,
+                                     QDialog,
                                      QFileDialog, QHBoxLayout, QLabel,
                                      QLineEdit, QMessageBox, QPlainTextEdit,
                                      QProgressBar, QPushButton, QSpinBox,
@@ -937,6 +940,24 @@ class PixVerseGenerateDialog(QDialog):
                        self.quality_combo):
             widget.currentTextChanged.connect(self._update_estimate)
         self.duration_spin.valueChanged.connect(self._update_estimate)
+
+        # Wheel guard: scrolling the dialog must not change combo or
+        # spin values under the cursor (a wheel over the Camera combo
+        # silently inserted a camera preset into the prompt). Wheel
+        # events on unfocused combos/spins go to the scroll area.
+        for widget in (self.findChildren(QComboBox)
+                       + self.findChildren(QSpinBox)):
+            widget.setFocusPolicy(Qt.StrongFocus)
+            widget.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Wheel
+                and isinstance(obj, (QComboBox, QSpinBox))
+                and not obj.hasFocus()):
+            QApplication.sendEvent(
+                self._scroll_area.viewport(), event)
+            return True
+        return super().eventFilter(obj, event)
 
     # -- helpers ---------------------------------------------------------
     def _request(self):
