@@ -26,6 +26,7 @@ import base64
 import os
 import shutil
 import time
+import uuid
 
 try:  # OpenShot runtime
     from qt_api import (QApplication, QCheckBox, QComboBox, QDialog,
@@ -1030,9 +1031,17 @@ class PixVerseGenerateDialog(QDialog):
             # Saved project: identity is the file, so reopening
             # the same project can resume held jobs.
             return ("file", os.path.abspath(path))
+        # Unsaved: never use id() as a lasting identity (Python
+        # may reuse it after the object is freed). Keep references
+        # to the current project/data and issue a fresh UUID
+        # whenever either object is replaced.
         data = getattr(proj, "_data", None)
-        return ("unsaved", id(proj),
-                id(data) if data is not None else None)
+        if (getattr(self, "_unsaved_proj_ref", None) is not proj
+                or getattr(self, "_unsaved_data_ref", None) is not data):
+            self._unsaved_proj_ref = proj
+            self._unsaved_data_ref = data
+            self._unsaved_token = ("unsaved", uuid.uuid4().hex)
+        return self._unsaved_token
 
     def _worker_thread_running(self):
         worker = getattr(self, "worker", None)
