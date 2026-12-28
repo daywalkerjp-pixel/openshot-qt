@@ -11,6 +11,7 @@ License: GPLv3 or later (same as OpenShot). Powered by PixVerse.
 """
 import argparse
 import base64
+import hashlib
 import os
 import pathlib
 import shutil
@@ -106,6 +107,10 @@ def patch_main_window(path):
     print("patched", path)
 
 
+EXPECTED_SPLASH_SHA256 = "5cfae6fbf77d23d6da298cbcabca822108a88db5ece1d0ffd3fcd704505ef1b1"
+EXPECTED_SPLASH_SIZE = 6549289
+
+
 def copy_file(src, dst):
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
@@ -189,6 +194,18 @@ def main():
             if not (font_src / rel).exists():
                 sys.exit("font-fix file missing: %s" % (font_src / rel))
     # ---- Apply: all validation passed ----
+    # validate splash before any copy (no partial changes)
+    if splash_mp4.exists():
+        _splash_data = splash_mp4.read_bytes()
+    else:
+        _splash_data = base64.b64decode(
+            b"".join(p.read_bytes() for p in splash_parts))
+    if len(_splash_data) < 12 or _splash_data[4:8] != b"ftyp":
+        sys.exit("splash video is not a valid MP4; nothing copied")
+    if (len(_splash_data) != EXPECTED_SPLASH_SIZE
+            or hashlib.sha256(_splash_data).hexdigest()
+            != EXPECTED_SPLASH_SHA256):
+        sys.exit("splash checksum mismatch; nothing copied")
     copy_file(pix / "windows" / "pixverse_generate.py",
               root / "windows" / "pixverse_generate.py")
     copy_file(pix / "classes" / "pixverse_client.py",
@@ -202,8 +219,7 @@ def main():
         copy_file(splash_mp4, splash_dst)
     else:
         splash_dst.parent.mkdir(parents=True, exist_ok=True)
-        data = b"".join(part.read_bytes() for part in splash_parts)
-        splash_dst.write_bytes(base64.b64decode(data))
+        splash_dst.write_bytes(_splash_data)
         print("decoded splash video from", len(splash_parts),
               "base64 parts ->", splash_dst)
     if has_picker:

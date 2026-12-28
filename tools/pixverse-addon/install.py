@@ -25,6 +25,9 @@ License: GPLv3 or later (same as OpenShot).
 """
 
 import argparse
+import base64
+import glob
+import hashlib
 import os
 import shutil
 import sys
@@ -39,10 +42,10 @@ MODULES = [
      os.path.join("classes", "pixverse_job_manager.py")),
     (os.path.join("src", "windows", "pixverse_splash.py"),
      os.path.join("windows", "pixverse_splash.py")),
-    (os.path.join("src", "windows", "pixverse_splash.mp4"),
-     os.path.join("windows", "pixverse_splash.mp4")),
 ]
 BACKUP_SUFFIX = ".pixverse-backup"
+EXPECTED_SPLASH_SHA256 = "5cfae6fbf77d23d6da298cbcabca822108a88db5ece1d0ffd3fcd704505ef1b1"
+EXPECTED_SPLASH_SIZE = 6549289
 MARKER = "actionPixVerseGenerate"
 
 TRIGGER_ANCHOR = (
@@ -117,6 +120,38 @@ ACTION_BLOCK = ACTION_ANCHOR + '''
 '''
 
 
+
+def splash_bytes():
+    """Return splash MP4 bytes from the raw file or b64 parts.
+
+    Raises ValueError on corrupt/missing material so callers can
+    validate before changing anything.
+    """
+    raw = os.path.join(HERE, "src", "windows", "pixverse_splash.mp4")
+    if os.path.isfile(raw):
+        with open(raw, "rb") as handle:
+            data = handle.read()
+    else:
+        parts = sorted(glob.glob(os.path.join(
+            HERE, "assets", "pixverse_splash.mp4.b64.*")))
+        if not parts:
+            raise ValueError("splash video missing (no MP4, no parts)")
+        encoded = b""
+        for part in parts:
+            with open(part, "rb") as handle:
+                encoded += handle.read()
+        try:
+            data = base64.b64decode(encoded, validate=False)
+        except Exception as exc:
+            raise ValueError("splash base64 corrupt: %s" % exc)
+    if len(data) < 12 or data[4:8] != b"ftyp":
+        raise ValueError("splash video is not a valid MP4")
+    if (len(data) != EXPECTED_SPLASH_SIZE
+            or hashlib.sha256(data).hexdigest()
+            != EXPECTED_SPLASH_SHA256):
+        raise ValueError("splash video checksum mismatch")
+    return data
+
 def candidate_roots():
     """Common OpenShot locations; each may be the app dir or its src."""
     home = os.path.expanduser("~")
@@ -184,10 +219,26 @@ def install(root, dry_run=False):
     if patched is None:
         print("Already installed in %s (marker found)." % root)
         # Still refresh the two modules so upgrades apply.
+    # Validate every source and the splash material BEFORE any
+    # copy, so a corrupt asset cannot leave a partial install.
+    try:
+        splash = splash_bytes()
+        for source_rel, _dest_rel in MODULES:
+            source = os.path.join(HERE, source_rel)
+            if not os.path.isfile(source):
+                raise ValueError("missing module: %s" % source)
+            with open(source, encoding="utf-8") as handle:
+                compile(handle.read(), source, "exec")
+    except (ValueError, SyntaxError) as exc:
+        print("REFUSED: %s. Nothing was changed." % exc)
+        return 2
     actions = []
     for source_rel, dest_rel in MODULES:
         actions.append(("copy", os.path.join(HERE, source_rel),
                         os.path.join(root, dest_rel)))
+    actions.append(("splash", "pixverse_splash.mp4",
+                    os.path.join(root, "windows",
+                                 "pixverse_splash.mp4")))
     if patched is not None:
         actions.append(("backup", main_window, main_window + BACKUP_SUFFIX))
         actions.append(("patch", main_window, None))
@@ -195,7 +246,10 @@ def install(root, dry_run=False):
         print("%s %s%s" % (kind, source, (" -> " + dest) if dest else ""))
         if dry_run:
             continue
-        if kind == "copy":
+        if kind == "splash":
+            with open(dest, "wb") as handle:
+                handle.write(splash)
+        elif kind == "copy":
             shutil.copyfile(source, dest)
         elif kind == "backup":
             if not os.path.exists(dest):
@@ -224,7 +278,8 @@ def uninstall(root, dry_run=False):
     else:
         print("No backup found; main_window.py left as-is. "
               "Remove the PixVerse blocks manually if present.")
-    for _source_rel, dest_rel in MODULES:
+    for dest_rel in [d for _s, d in MODULES] + [
+            os.path.join("windows", "pixverse_splash.mp4")]:
         dest = os.path.join(root, dest_rel)
         if os.path.isfile(dest):
             print("remove %s" % dest)

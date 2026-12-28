@@ -558,6 +558,8 @@ class PixVerseGenerateDialog(QDialog):
             | Qt.WindowMinimizeButtonHint
             | Qt.WindowCloseButtonHint)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
+        if parent is not None:
+            parent.installEventFilter(self)
         self._build_ui()
         self._restore_settings()
         self._on_mode_changed()
@@ -997,6 +999,43 @@ class PixVerseGenerateDialog(QDialog):
         combo.blockSignals(False)
         combo.setVisible(bool(self.reference_images))
 
+
+    def _project_token(self):
+        """Identity of the project generation belongs to.
+
+        Combines the project object, its data container and file
+        path so unsaved projects are distinguished as far as the
+        host exposes; falls back to the main window title.
+        """
+        parent = self.parentWidget()
+        proj = None
+        for attr in ("project", "current_project"):
+            proj = getattr(parent, attr, None)
+            if proj is not None:
+                break
+        if proj is None:
+            try:
+                from classes.app import get_app
+                proj = get_app().project
+            except Exception:
+                proj = None
+        if proj is None:
+            return ("title", parent.windowTitle() if parent else "")
+        path = ""
+        for attr in ("current_filepath", "filepath", "file_path"):
+            path = getattr(proj, attr, "") or ""
+            if path:
+                break
+        data = getattr(proj, "_data", None)
+        return (id(proj), id(data) if data is not None else None, path)
+
+    def _worker_thread_running(self):
+        worker = getattr(self, "worker", None)
+        try:
+            return bool(worker is not None and worker.isRunning())
+        except Exception:
+            return False
+
     def closeEvent(self, event):
         # Hide only: never destroy while a worker may be running.
         # Generation continues in the background, the result is
@@ -1010,9 +1049,27 @@ class PixVerseGenerateDialog(QDialog):
         self.hide()
 
     def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Close
+                and obj is self.parentWidget()
+                and self._worker_thread_running()):
+            # App quit while generating: never kill the worker or
+            # resend a submitted request. Block the close and let
+            # the user wait or cancel explicitly first.
+            try:
+                QMessageBox.warning(
+                    self, "Generation in progress",
+                    "A PixVerse generation is still running.\n\n"
+                    "Wait for it to finish, or cancel it in the "
+                    "PixVerse dialog, before closing OpenShot. "
+                    "The submitted request will not be resent.")
+            except Exception:
+                pass
+            event.ignore()
+            return True
         if (event.type() == QEvent.Wheel
                 and isinstance(obj, (QComboBox, QSpinBox))
-                and not obj.hasFocus()):
+                and (obj is getattr(self, "camera_combo", None)
+                     or not obj.hasFocus())):
             QApplication.sendEvent(
                 self._scroll_area.viewport(), event)
             return True
@@ -1725,6 +1782,7 @@ class PixVerseGenerateDialog(QDialog):
             return False
         manager = self._ensure_job_manager()
         job = manager.enqueue(snapshot)
+        job.project_token = self._project_token()
         self._run_job(job.job_id, allow_out_of_order=True)
         return True
 
@@ -1864,6 +1922,14 @@ class PixVerseGenerateDialog(QDialog):
             self.status_label.setText(
                 "Queued job is missing or belongs to an old batch; "
                 "generation held.")
+            return
+        _token = getattr(job, "project_token", None)
+        if _token is not None and _token != self._project_token():
+            manager.hold(job_id, "project changed")
+            self._pending_queue_item = self._pending_item_for(job)
+            self.status_label.setText(
+                "This queued job belongs to another project; "
+                "generation held. Reopen that project to run it.")
             return
         self._active_job_id = job_id
         self._run_allow_out_of_order = allow_out_of_order
@@ -2036,6 +2102,7 @@ class PixVerseGenerateDialog(QDialog):
             self.worker.job_id = self._active_job_id
             self.worker.batch_id = _job.batch_id if _job else None
             self.worker.attempt_id = _job.attempt_id if _job else None
+            self.worker.project_token = getattr(_job, 'project_token', None) or self._project_token()
             _w = self.worker
             self.worker.progress_changed.connect(
                 lambda pct, msg, _w=_w: self._on_progress(pct, msg, _w))
@@ -2080,6 +2147,7 @@ class PixVerseGenerateDialog(QDialog):
         snapshot = self._request()
         snapshot.prompt = prompt
         job = self._job_manager.enqueue(snapshot)
+        job.project_token = self._project_token()
         item["job_id"] = job.job_id
         item["batch_id"] = job.batch_id
         return item
@@ -2119,7 +2187,10 @@ class PixVerseGenerateDialog(QDialog):
         if not self._is_current_worker(worker):
             return
         self.progress_bar.setValue(percent)
-        self.status_label.setText(message)
+        if getattr(self, "_cancel_requested", False):
+            self.status_label.setText("Cancelling...")
+        else:
+            self.status_label.setText(message)
 
     def _on_finished(self, path, worker=None):
         if not self._is_current_worker(worker):
@@ -2138,6 +2209,30 @@ class PixVerseGenerateDialog(QDialog):
                 self.progress_bar.setValue(0)
             if _accepted:
                 self.media_generated.emit(path)
+            return
+        _token = getattr(worker, "project_token", None)
+        if _token is not None and _token != self._project_token():
+            # Project changed during generation: keep the file on
+            # disk, do not import into the other project, and stop
+            # auto-advance so queued jobs cannot leak across.
+            if hasattr(self, "_job_manager") and worker is not None:
+                self._job_manager.complete(
+                    getattr(worker, "job_id", None),
+                    attempt_id=getattr(worker, "attempt_id", None),
+                    output_paths=[path])
+            self._cancel_requested = True
+            if hasattr(self, "_job_manager"):
+                _nxt = self._job_manager.next_pending()
+                if _nxt is not None:
+                    self._job_manager.hold(
+                        _nxt.job_id, "project changed")
+            if getattr(self, "worker", None) is worker:
+                self._set_running_ui(False)
+                self.progress_bar.setValue(0)
+            self.status_label.setText(
+                "Project changed during generation; file saved but "
+                "not imported: %s. Queued jobs held."
+                % os.path.basename(path))
             return
         if hasattr(self, "_job_manager"):
             _jid = (getattr(worker, "job_id", None)

@@ -66,6 +66,8 @@ class _SplashDialog(QDialog):
 
     def start(self):
         self._next_frame()
+        if self._finished:
+            return False
         self._timer.start(self._interval)
         self.show()
         self.raise_()
@@ -111,6 +113,15 @@ class _SplashDialog(QDialog):
             return
         self._finished = True
         self._timer.stop()
+        try:
+            if self._reader is not None:
+                self._reader.Close()
+        except Exception:
+            pass
+        self._reader = None
+        app = QApplication.instance()
+        if app is not None and getattr(app, "_pixverse_splash", None) is self:
+            app._pixverse_splash = None
         self.close()
 
     def mousePressEvent(self, event):
