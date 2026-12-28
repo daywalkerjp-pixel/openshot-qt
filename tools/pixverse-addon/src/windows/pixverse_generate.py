@@ -71,18 +71,18 @@ except ImportError:  # standalone prototype/demo
 try:
     from qt_api import (QAbstractItemView, QColor, QFont, QImage,
                         QListWidget, QListWidgetItem, QPainter,
-                        QScrollArea, QSize)
+                        QScrollArea, QSize, QSizePolicy)
 except Exception:
     try:
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QColor, QFont, QImage, QPainter
         from PySide6.QtWidgets import (QAbstractItemView, QListWidget,
-                                       QListWidgetItem, QScrollArea)
+                                       QListWidgetItem, QScrollArea, QSizePolicy)
     except ImportError:
         from PyQt5.QtCore import QSize
         from PyQt5.QtGui import QColor, QFont, QImage, QPainter
         from PyQt5.QtWidgets import (QAbstractItemView, QListWidget,
-                                     QListWidgetItem, QScrollArea)
+                                     QListWidgetItem, QScrollArea, QSizePolicy)
 
 
 
@@ -572,6 +572,15 @@ class PixVerseGenerateDialog(QDialog):
         pixmap.loadFromData(base64.b64decode(encoded), "PNG")
         return pixmap
 
+    @staticmethod
+    def _field_label(text):
+        # Fixed-width label so it stays directly left of its field;
+        # a Preferred label in a wide row stretches and the text
+        # drifts away from the input it names.
+        label = QLabel(text)
+        label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        return label
+
     def _build_ui(self):
         # Scrollable content so small screens (e.g. 10-inch laptops)
         # can always reach the bottom controls.
@@ -623,7 +632,7 @@ class PixVerseGenerateDialog(QDialog):
         _step.setStyleSheet("margin-top:8px;")
         layout.addWidget(_step)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Method"))
+        row.addWidget(self._field_label("Method"))
         self.mode_combo = QComboBox()
         for label, mode in (
                 ("Video (text/image to video)", "video"),
@@ -640,7 +649,7 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(self.mode_combo, 1)
         layout.addLayout(row)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Source video"))
+        row.addWidget(self._field_label("Source video"))
         self.source_video_edit = QLineEdit()
         self.source_video_edit.setPlaceholderText(
             "For Edit / Upscale")
@@ -662,7 +671,7 @@ class PixVerseGenerateDialog(QDialog):
                 ("Ref audios", "ref_audios_edit",
                  "Reference only: paths separated by ;")):
             row = QHBoxLayout()
-            row.addWidget(QLabel(label))
+            row.addWidget(self._field_label(label))
             edit = QLineEdit()
             edit.setPlaceholderText(placeholder)
             setattr(self, attr, edit)
@@ -714,7 +723,7 @@ class PixVerseGenerateDialog(QDialog):
         row.addWidget(director_btn)
         layout.addLayout(row)
         row = QHBoxLayout()
-        row.addWidget(QLabel("MV motif"))
+        row.addWidget(self._field_label("MV motif"))
         self.motif_edit = QLineEdit()
         self.motif_edit.setPlaceholderText(
             "One motif to repeat and vary, e.g. a paper plane in snow")
@@ -727,7 +736,7 @@ class PixVerseGenerateDialog(QDialog):
             self.camera_combo.addItem(_label, _text)
         self.camera_combo.currentIndexChanged.connect(
             self._on_camera_picked)
-        row.addWidget(QLabel("Camera"))
+        row.addWidget(self._field_label("Camera"))
         row.addWidget(self.camera_combo, 1)
         layout.addLayout(row)
 
@@ -741,7 +750,7 @@ class PixVerseGenerateDialog(QDialog):
         self.model_filter.textChanged.connect(
             self._filter_models)
         row.addWidget(self.model_filter)
-        row.addWidget(QLabel("Model"))
+        row.addWidget(self._field_label("Model"))
         self.model_combo = QComboBox()
         self.model_combo.addItems([
             "pixverse-v7", "pixverse-v7-flash", "pixverse-v7-480draft",
@@ -754,17 +763,18 @@ class PixVerseGenerateDialog(QDialog):
             "kling-o3-4k", "kling-3.0-pro", "kling-3.0-standard",
             "kling-3.0-4k", "grok-imagine-1.5", "grok-imagine",
             "veo-3.1-lite", "veo-3.1-standard", "veo-3.1-fast"])
-        row.addWidget(self.model_combo)
-        row.addWidget(QLabel("Duration (s)"))
+        row.addWidget(self.model_combo, 1)
+        row.addWidget(self._field_label("Duration (s)"))
         self.duration_spin = QSpinBox()
         self.duration_spin.setRange(3, 60)
         self.duration_spin.setValue(5)
+        self.duration_spin.setFixedWidth(70)
         row.addWidget(self.duration_spin)
-        row.addWidget(QLabel("Aspect"))
+        row.addWidget(self._field_label("Aspect"))
         self.aspect_combo = QComboBox()
         self.aspect_combo.addItems(["16:9", "9:16", "1:1", "4:3", "3:4"])
         row.addWidget(self.aspect_combo)
-        row.addWidget(QLabel("Quality"))
+        row.addWidget(self._field_label("Quality"))
         self.quality_combo = QComboBox()
         self.quality_combo.addItems(["540p", "720p", "1080p"])
         self.quality_combo.setCurrentText("720p")
@@ -815,7 +825,8 @@ class PixVerseGenerateDialog(QDialog):
         row = QHBoxLayout()
         self.audio_check = QCheckBox("Generate audio")
         row.addWidget(self.audio_check)
-        row.addWidget(QLabel("Backend"))
+        row.addStretch(1)
+        row.addWidget(self._field_label("Backend"))
         self.backend_combo = QComboBox()
         # CLI is the recommended real backend: it spends the account's
         # normal Web/CPP credits and exposes third-party models. The
@@ -828,7 +839,7 @@ class PixVerseGenerateDialog(QDialog):
             "Developer API key (separate API credits)"])
         self.backend_combo.currentTextChanged.connect(
             self._on_backend_changed)
-        row.addWidget(self.backend_combo)
+        row.addWidget(self.backend_combo, 1)
         layout.addLayout(row)
 
         row = QHBoxLayout()
@@ -843,25 +854,28 @@ class PixVerseGenerateDialog(QDialog):
         self.relax_check.setToolTip(
             "Requires account entitlement")
         row.addWidget(self.relax_check)
-        row.addWidget(QLabel("Count"))
+        row.addStretch(1)
+        row.addWidget(self._field_label("Count"))
         self.count_spin = QSpinBox()
         self.count_spin.setRange(1, 4)
         self.count_spin.setValue(1)
+        self.count_spin.setFixedWidth(70)
         row.addWidget(self.count_spin)
-        row.addWidget(QLabel("Seed (0=random)"))
+        row.addWidget(self._field_label("Seed (0=random)"))
         self.seed_spin = QSpinBox()
         self.seed_spin.setRange(0, 2147483647)
+        self.seed_spin.setFixedWidth(120)
         row.addWidget(self.seed_spin)
         layout.addLayout(row)
 
         row = QHBoxLayout()
-        row.addWidget(QLabel("CLI path"))
+        row.addWidget(self._field_label("CLI path"))
         self.cli_path_edit = QLineEdit()
         self.cli_path_edit.setPlaceholderText(
             "pixverse  (npm i -g pixverse, then: pixverse auth login)")
         self.cli_path_edit.setEnabled(False)
         self.cli_path_edit.textChanged.connect(self._check_cli)
-        row.addWidget(self.cli_path_edit)
+        row.addWidget(self.cli_path_edit, 1)
         layout.addLayout(row)
 
         self.cli_hint_label = QLabel()
@@ -870,13 +884,13 @@ class PixVerseGenerateDialog(QDialog):
         layout.addWidget(self.cli_hint_label)
 
         row = QHBoxLayout()
-        row.addWidget(QLabel("API key"))
+        row.addWidget(self._field_label("API key"))
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.Password)
         self.api_key_edit.setPlaceholderText(
             "platform.pixverse.ai (API credits are separate from Web/CPP)")
         self.api_key_edit.setEnabled(False)
-        row.addWidget(self.api_key_edit)
+        row.addWidget(self.api_key_edit, 1)
         layout.addLayout(row)
 
         _step = QLabel("<b>4  Check credits and generate</b>")
