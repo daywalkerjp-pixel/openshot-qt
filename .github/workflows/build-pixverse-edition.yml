@@ -49,7 +49,7 @@ jobs:
       - name: Apply PixVerse Edition changes
         run: |
           python3 .github/scripts/apply_pixverse_edition.py \
-            --root AppDir/usr/bin --pixverse-src src --font-src font-branch/src
+            --root AppDir/usr/bin --pixverse-src tools/pixverse-addon/src --font-src font-branch/src
           cp .github/scripts/FORK-NOTICE.txt AppDir/FORK-NOTICE.txt
           sed -i 's/^Name=.*/Name=OpenShot (PixVerse Edition)/' AppDir/org.openshot.OpenShot.desktop
           find AppDir -name __pycache__ -type d -prune -exec rm -rf {} + || true
@@ -93,7 +93,7 @@ jobs:
           if (-not $main) { throw "windows/main_window.py not found in portable install" }
           $root = $main.Directory.Parent.FullName
           Write-Host "Source root: $root"
-          python .github/scripts/apply_pixverse_edition.py --root $root --pixverse-src src --font-src font-branch/src
+          python .github/scripts/apply_pixverse_edition.py --root $root --pixverse-src tools/pixverse-addon/src --font-src font-branch/src
           Copy-Item .github/scripts/FORK-NOTICE.txt OpenShot-PixVerse-Edition/FORK-NOTICE.txt
           Get-ChildItem -Path OpenShot-PixVerse-Edition -Recurse -Directory -Filter __pycache__ |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
@@ -134,7 +134,7 @@ jobs:
           echo "Source root: $ROOT"
           test -n "$ROOT"
           python3 .github/scripts/apply_pixverse_edition.py \
-            --root "$ROOT" --pixverse-src src --font-src font-branch/src
+            --root "$ROOT" --pixverse-src tools/pixverse-addon/src --font-src font-branch/src
           cp .github/scripts/FORK-NOTICE.txt "OpenShot (PixVerse Edition).app/Contents/FORK-NOTICE.txt"
           find "OpenShot (PixVerse Edition).app" -name __pycache__ -type d -prune -exec rm -rf {} + || true
           # Ad-hoc re-sign so the modified bundle launches on Apple Silicon
