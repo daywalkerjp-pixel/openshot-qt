@@ -1026,8 +1026,13 @@ class PixVerseGenerateDialog(QDialog):
             path = getattr(proj, attr, "") or ""
             if path:
                 break
+        if path:
+            # Saved project: identity is the file, so reopening
+            # the same project can resume held jobs.
+            return ("file", os.path.abspath(path))
         data = getattr(proj, "_data", None)
-        return (id(proj), id(data) if data is not None else None, path)
+        return ("unsaved", id(proj),
+                id(data) if data is not None else None)
 
     def _worker_thread_running(self):
         worker = getattr(self, "worker", None)
@@ -2207,7 +2212,12 @@ class PixVerseGenerateDialog(QDialog):
             if getattr(self, "worker", None) is worker:
                 self._set_running_ui(False)
                 self.progress_bar.setValue(0)
-            if _accepted:
+            # Import is a separate responsibility from recording:
+            # only import when the artifact belongs to the
+            # project currently open.
+            _wtoken = getattr(worker, "project_token", None)
+            if _accepted and (_wtoken is None
+                              or _wtoken == self._project_token()):
                 self.media_generated.emit(path)
             return
         _token = getattr(worker, "project_token", None)
