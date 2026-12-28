@@ -37,6 +37,10 @@ MODULES = [
      os.path.join("classes", "pixverse_client.py")),
     (os.path.join("src", "classes", "pixverse_job_manager.py"),
      os.path.join("classes", "pixverse_job_manager.py")),
+    (os.path.join("src", "windows", "pixverse_splash.py"),
+     os.path.join("windows", "pixverse_splash.py")),
+    (os.path.join("src", "windows", "pixverse_splash.mp4"),
+     os.path.join("windows", "pixverse_splash.mp4")),
 ]
 BACKUP_SUFFIX = ".pixverse-backup"
 MARKER = "actionPixVerseGenerate"
@@ -89,6 +93,14 @@ ACTION_BLOCK = ACTION_ANCHOR + '''
         self.menuGenerate.addAction(self.actionGenerate)
         self.menuGenerate.addAction(self.actionPixVerseGenerate)
         self.menuBar().insertMenu(self.menuView.menuAction(), self.menuGenerate)
+
+        # PixVerse Edition startup splash video (click/key skips;
+        # OPENSHOT_PIXVERSE_SPLASH=0 disables). Never blocks startup.
+        try:
+            from windows.pixverse_splash import show_splash
+            show_splash()
+        except Exception:
+            pass
 '''
 
 
