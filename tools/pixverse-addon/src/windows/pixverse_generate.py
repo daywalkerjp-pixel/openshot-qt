@@ -378,7 +378,12 @@ class _GenerateWorker(QThread):
                 self.progress_changed.emit(
                     max(5, result.progress),
                     "Generating... %d%%" % result.progress)
-                time.sleep(3)  # CLI spawn per poll; 0.5s hammered it
+                # Interruptible wait: cancel must not wait out the
+                # full poll interval (looked like a freeze).
+                for _ in range(30):
+                    if self._cancelled:
+                        break
+                    time.sleep(0.1)
             self.progress_changed.emit(96, "Downloading...")
             with self._lock:
                 cancelled = self._cancelled
@@ -2210,6 +2215,11 @@ class PixVerseGenerateDialog(QDialog):
                     _jid,
                     attempt_id=getattr(worker, "attempt_id", None),
                     error=message):
+                # Duplicate/stale notice: never leave the UI in the
+                # running state because of it.
+                if getattr(self, "worker", None) is worker:
+                    self._set_running_ui(False)
+                    self.progress_bar.setValue(0)
                 return
             _job = self._job_manager.jobs.get(_jid)
             if _job is not None:
@@ -2217,6 +2227,7 @@ class PixVerseGenerateDialog(QDialog):
             if getattr(self, "_active_job_id", None) == _jid:
                 self._active_job_id = None
         self._set_running_ui(False)
+        self.progress_bar.setValue(0)
         self.status_label.setText("Failed: %s" % message)
 
     def _on_cancel(self):
@@ -2224,6 +2235,12 @@ class PixVerseGenerateDialog(QDialog):
         self._cancel_requested = True
         if self.worker:
             self.worker.cancel()
+        # Immediate feedback so the dialog never looks frozen while
+        # the worker winds down.
+        self.status_label.setText("Cancelling...")
+        _cancel = getattr(self, "cancel_button", None)
+        if _cancel is not None:
+            _cancel.setEnabled(False)
 
 
 # Official PixVerse horizontal logo, rendered from the brand-page SVG
