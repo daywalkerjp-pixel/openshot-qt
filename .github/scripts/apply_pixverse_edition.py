@@ -42,10 +42,23 @@ TRIGGER_BLOCK = TRIGGER_ANCHOR + '''
                         (os.path.basename(path), path))
         except Exception:
             reference_images = []
-        dialog = PixVerseGenerateDialog(
-            assets_dir, self, reference_images=reference_images)
-        dialog.media_generated.connect(self.filesView.add_file)
-        dialog.exec_()
+        # Non-modal, single instance: reopening raises the same
+        # dialog (queue/status/worker intact) instead of stacking
+        # a second one. Closing it only hides it; a running
+        # generation still imports into Project Files.
+        dialog = getattr(self, "_pixverse_dialog", None)
+        if dialog is None:
+            dialog = PixVerseGenerateDialog(
+                assets_dir, self,
+                reference_images=reference_images)
+            dialog.media_generated.connect(
+                self.filesView.add_file)
+            self._pixverse_dialog = dialog
+        else:
+            dialog.refresh_reference_images(reference_images)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 '''
 
 ACTION_ANCHOR = (
