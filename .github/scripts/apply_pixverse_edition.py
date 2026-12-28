@@ -103,29 +103,6 @@ def main():
     if not (root / "windows" / "main_window.py").exists():
         sys.exit("windows/main_window.py not found under %s" % root)
     pix = pathlib.Path(args.pixverse_src)
-    # Pre-validation: fail before modifying anything.
-    for rel in ("windows/pixverse_generate.py",
-                "classes/pixverse_client.py",
-                "classes/pixverse_job_manager.py"):
-        if not (pix / rel).exists():
-            sys.exit("pixverse source missing: %s" % (pix / rel))
-    main_window = root / "windows" / "main_window.py"
-    mw_text = main_window.read_text(encoding="utf-8", errors="replace")
-    if MARKER not in mw_text:
-        for name, anchor in (("trigger", TRIGGER_ANCHOR),
-                             ("action", ACTION_ANCHOR)):
-            if mw_text.count(anchor) != 1:
-                sys.exit("anchor %s count != 1; aborting before changes"
-                         % name)
-    copy_file(pix / "windows" / "pixverse_generate.py",
-              root / "windows" / "pixverse_generate.py")
-    copy_file(pix / "classes" / "pixverse_client.py",
-              root / "classes" / "pixverse_client.py")
-    copy_file(pix / "classes" / "pixverse_job_manager.py",
-              root / "classes" / "pixverse_job_manager.py")
-    # Only the files the font branch changes (PR #6311, 16 files), so a
-    # develop-based checkout cannot leak unrelated changes into a
-    # release build.
     font_src = pathlib.Path(args.font_src)
     font_rel = [
         "blender/scripts/base.py.in", "blender/scripts/blinds.py.in",
@@ -141,6 +118,20 @@ def main():
         "blender/scripts/zoom_clapboard.py.in",
         "windows/views/blender_listview.py",
     ]
+    # ---- Pre-validation: everything is checked before any change ----
+    for rel in ("windows/pixverse_generate.py",
+                "classes/pixverse_client.py",
+                "classes/pixverse_job_manager.py"):
+        if not (pix / rel).exists():
+            sys.exit("pixverse source missing: %s" % (pix / rel))
+    main_window = root / "windows" / "main_window.py"
+    mw_text = main_window.read_text(encoding="utf-8", errors="replace")
+    if MARKER not in mw_text:
+        for name, anchor in (("trigger", TRIGGER_ANCHOR),
+                             ("action", ACTION_ANCHOR)):
+            if mw_text.count(anchor) != 1:
+                sys.exit("anchor %s count != 1; aborting before changes"
+                         % name)
     # Upstream PR #6316 (develop/Daily) already ships a font picker
     # (blender XML type="font"); overwriting with the PR #6311-era
     # files would roll it back. Only apply the font fix to bases
@@ -151,23 +142,33 @@ def main():
     if has_picker:
         # Require the full upstream picker configuration; a partial
         # mix of old/new font code must stop the build.
-        required = [root / "classes" / "blender_font.py",
-                    root / "classes" / "blender_font_fallback.py"]
+        required = [root / "windows" / "blender_font.py",
+                    root / "classes" / "blender_font_fallback.py",
+                    root / "blender" / "scripts" / "base.py.in"]
         missing = [str(r) for r in required if not r.exists()]
-        base_in = root / "blender" / "scripts" / "base.py.in"
+        base_in = required[2]
         if base_in.exists() and "def load_font" not in base_in.read_text(
                 encoding="utf-8", errors="replace"):
             missing.append(str(base_in) + " (load_font)")
         if missing:
             sys.exit("incomplete upstream font picker config: %s"
                      % ", ".join(missing))
+    else:
+        for rel in font_rel:
+            if not (font_src / rel).exists():
+                sys.exit("font-fix file missing: %s" % (font_src / rel))
+    # ---- Apply: all validation passed ----
+    copy_file(pix / "windows" / "pixverse_generate.py",
+              root / "windows" / "pixverse_generate.py")
+    copy_file(pix / "classes" / "pixverse_client.py",
+              root / "classes" / "pixverse_client.py")
+    copy_file(pix / "classes" / "pixverse_job_manager.py",
+              root / "classes" / "pixverse_job_manager.py")
+    if has_picker:
         print("upstream font picker detected; skipping font overwrite")
     else:
         for rel in font_rel:
-            src = font_src / rel
-            if not src.exists():
-                sys.exit("font-fix file missing: %s" % src)
-            copy_file(src, root / rel)
+            copy_file(font_src / rel, root / rel)
     patch_main_window(root / "windows" / "main_window.py")
     print("PixVerse Edition changes applied to", root)
 
