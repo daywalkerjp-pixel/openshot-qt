@@ -98,7 +98,7 @@ ACTION_BLOCK = ACTION_ANCHOR + '''
         # OPENSHOT_PIXVERSE_SPLASH=0 disables). Never blocks startup.
         try:
             from windows.pixverse_splash import show_splash
-            show_splash()
+            show_splash(self)
         except Exception:
             pass
 '''
