@@ -627,8 +627,7 @@ class PixVerseGenerateDialog(QDialog):
             self.setWindowIcon(QIcon(pixmap))
         powered = QLabel(
             "<b>Powered by PixVerse</b><br>"
-            "Generate video with PixVerse models, including Seedance, "
-            "Kling, Veo and Wan hosted by PixVerse.")
+            "Generate videos and images with PixVerse models.")
         powered.setWordWrap(True)
         header.addWidget(powered, 1)
         layout.addLayout(header)
