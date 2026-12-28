@@ -35,6 +35,8 @@ MODULES = [
      os.path.join("windows", "pixverse_generate.py")),
     (os.path.join("src", "classes", "pixverse_client.py"),
      os.path.join("classes", "pixverse_client.py")),
+    (os.path.join("src", "classes", "pixverse_job_manager.py"),
+     os.path.join("classes", "pixverse_job_manager.py")),
 ]
 BACKUP_SUFFIX = ".pixverse-backup"
 MARKER = "actionPixVerseGenerate"

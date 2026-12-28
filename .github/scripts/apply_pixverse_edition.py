@@ -107,6 +107,8 @@ def main():
               root / "windows" / "pixverse_generate.py")
     copy_file(pix / "classes" / "pixverse_client.py",
               root / "classes" / "pixverse_client.py")
+    copy_file(pix / "classes" / "pixverse_job_manager.py",
+              root / "classes" / "pixverse_job_manager.py")
     # Only the files the font branch changes (PR #6311, 16 files), so a
     # develop-based checkout cannot leak unrelated changes into a
     # release build.
@@ -125,11 +127,21 @@ def main():
         "blender/scripts/zoom_clapboard.py.in",
         "windows/views/blender_listview.py",
     ]
-    for rel in font_rel:
-        src = font_src / rel
-        if not src.exists():
-            sys.exit("font-fix file missing: %s" % src)
-        copy_file(src, root / rel)
+    # Upstream PR #6316 (develop/Daily) already ships a font picker
+    # (blender XML type="font"); overwriting with the PR #6311-era
+    # files would roll it back. Only apply the font fix to bases
+    # that lack the picker (e.g. official 4.3.0).
+    blender_xml = list((root / "blender").glob("*.xml"))
+    has_picker = any('type="font"' in x.read_text(
+        encoding="utf-8", errors="replace") for x in blender_xml)
+    if has_picker:
+        print("upstream font picker detected; skipping font overwrite")
+    else:
+        for rel in font_rel:
+            src = font_src / rel
+            if not src.exists():
+                sys.exit("font-fix file missing: %s" % src)
+            copy_file(src, root / rel)
     patch_main_window(root / "windows" / "main_window.py")
     print("PixVerse Edition changes applied to", root)
 
